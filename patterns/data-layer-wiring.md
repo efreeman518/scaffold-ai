@@ -182,7 +182,7 @@ Table names come from each configuration's `ToTable` ([../templates/ef-configura
 
 ## Startup Tasks
 
-`IStartupTask` (EF.Host) is the interface for tasks that run after `builder.Build()` but before the host accepts requests. The Bootstrapper's `app.RunStartupTasks()` registers the message handlers and calls EF.Host's `RunStartupTasksAsync`, which runs every registered task in registration order, one DI scope each ([../skills/bootstrapper.md](../skills/bootstrapper.md)).
+`IStartupTask` (EF.Host) is the interface for tasks that run after `builder.Build()` but before the host accepts requests. The Bootstrapper's `app.RunStartupTasks()` registers the message handlers and calls EF.Host's `RunStartupTasksAsync`, which runs every registered task in registration order, one DI scope each ([../skills/bootstrapper.md](../skills/bootstrapper.md)). Keep it that way: in a shared scope, rows one task seeds stay tracked by the shared `DbContext`, and every later save scans them all for changes.
 
 ### Registration
 
