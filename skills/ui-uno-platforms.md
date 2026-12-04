@@ -17,7 +17,7 @@ Companion files:
 
 Build one Uno target at a time. The project owns target selection through `TargetFrameworkOverride`; do not pass `-f`.
 
-When the Uno project defaults to a fast single target such as browserwasm, restore all enabled Uno targets before Android/iOS package builds. `TargetFrameworkOverride` on build is not enough if `project.assets.json` was last restored for browserwasm only; the Android package can miss `Uno.WinUI.Runtime.Skia.Android` and crash before app code runs.
+When the Uno project defaults to a fast single target such as browserwasm, restore all enabled Uno targets before Android/iOS package builds. `TargetFrameworkOverride` on build is not enough if `project.assets.json` was last restored for browserwasm only; the Android package can miss `Uno.WinUI.Runtime.Android` and crash before app code runs.
 
 Run the canonical enabled-target restore/build sweep in [execution-gates.md](../support/execution-gates.md) section 5c - Optional Hosts. That gate owns validation commands; this skill owns the platform hazards and diagnostic paths below.
 
@@ -26,15 +26,15 @@ Use serial builds (`-m:1`) for platform sweeps. Uno platform targets share `obj/
 Before diagnosing a platform runtime failure, inspect the restored asset graph:
 
 ```powershell
-Select-String -Path src/UI/{Project}.Uno/obj/project.assets.json -Pattern "Uno.WinUI.Runtime.Skia.Android"
+Select-String -Path src/UI/{Project}.Uno/obj/project.assets.json -Pattern "Uno.WinUI.Runtime.Android"
 ```
 
-If that package is absent for an Android Skia build, fix restore scope first. Do not switch to native renderer or rewrite platform startup code until a clean Skia template or reference app fails the same way.
+If that package is absent for an Android build, fix restore scope first. Do not rewrite platform startup code until a clean Uno template or reference app fails the same way.
 
 Expected platform files:
 
-- Android: `Platforms/Android/AndroidManifest.xml`, `Main.Android.cs`, `MainActivity.Android.cs`, `Resources/`.
-- iOS: `Platforms/iOS/Info.plist`, `Entitlements.plist`, `Main.iOS.cs`, `PrivacyInfo.xcprivacy`, launch images.
+- Android: `Platforms/Android/AndroidManifest.xml`, `Main.Android.cs` (`Uno.UI.Runtime.Android.NativeApplication`), `MainActivity.Android.cs` (`Uno.UI.Runtime.Android.ApplicationActivity`, whose `CreateHost()` builds the host with `UnoPlatformHostBuilder...UseAndroid()`), `Resources/`. Minimum API 24.
+- iOS: `Platforms/iOS/Info.plist`, `Entitlements.plist`, `Main.iOS.cs`, `PrivacyInfo.xcprivacy`, launch images. Minimum iOS 15.
 - WebAssembly: `Platforms/WebAssembly/WasmScripts/AppManifest.js`.
 
 Windows can keep an iOS compile gate when the .NET iOS workload is available, but iOS simulator/device UI testing requires macOS or a Mac build host.
@@ -195,7 +195,7 @@ Static hosting rules:
 
 ## Playwright Testing Against Uno WASM
 
-The Playwright-against-WASM test strategy - boot-once-per-describe, renderer detection (managed-DOM vs Skia canvas), coordinate-click for the managed-DOM renderer, the Skia canvas test bridge, browser diagnostics, and the slow-router timeout rule - is canonical in [testing-quality.md](testing-quality.md) section Hosted Browser UI (Test.PlaywrightUI). Use the `{APP}_WASM_BASE_URL` env var (the `{APP}_WASM_*` family) for standalone runs.
+The Playwright-against-WASM test strategy - boot-once-per-describe, the canvas test bridge, browser diagnostics, and the slow-router timeout rule - is canonical in [testing-quality.md](testing-quality.md) section Hosted Browser UI (Test.PlaywrightUI). Use the `{APP}_WASM_BASE_URL` env var (the `{APP}_WASM_*` family) for standalone runs.
 
 Platform-build specifics that affect those tests (clean `bin`+`obj`, stale-asset rebuild, targeted-build command) live in this file's Build sections above.
 

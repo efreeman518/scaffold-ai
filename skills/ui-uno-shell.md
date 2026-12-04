@@ -81,8 +81,6 @@ Uno Platform uses an **MSBuild SDK package** (`Uno.Sdk`), not a .NET workload. N
     <UnoFeatures>
       Material;
       Hosting;
-      Skia;
-      SkiaRenderer;
       Toolkit;
       Logging;
       MVUX;

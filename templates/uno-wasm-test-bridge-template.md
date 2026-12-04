@@ -1,9 +1,9 @@
-# Test Template - Uno WASM Canvas Test Bridge (Phase 5c/5d, Skia-canvas only)
+# Test Template - Uno WASM Canvas Test Bridge (Phase 5c/5d)
 
 | | |
 |---|---|
 | **Generates** | `src/UI/{Project}.Uno/Testing/{Project}TestBridge.cs`, `tests/Test.PlaywrightUI/Uno/WasmAppHost.cs`, `WasmTestHarness.cs`, `WasmTestSettings.cs`, `AssemblyInfo.cs`, `tests/Test.PlaywrightUI/Uno/{Entity}CanvasTests.cs` (or `.ts` for Node Playwright) |
-| **Requires** | An Uno WASM target that renders through the **Skia canvas** renderer (single `<canvas>`, no per-control DOM), a Gateway in `Scaffold` auth mode, an Aspire AppHost when the app needs API/resources, [testing-quality.md](../skills/testing-quality.md) (Hosted Browser UI) |
+| **Requires** | An Uno WASM target, a Gateway in `Scaffold` auth mode, an Aspire AppHost when the app needs API/resources, [testing-quality.md](../skills/testing-quality.md) (Hosted Browser UI) |
 | **Phase** | Bridge added with the Uno host (5c); canvas tests authored in 5d |
 | **Protocol** | Tests-after. The bridge is a browser-only diagnostic surface, never a production code path. |
 
@@ -11,18 +11,15 @@
 
 ## When you need this
 
-Uno renders WASM two ways:
-
-- **Managed/native DOM renderer** - each control maps to a DOM element carrying `xamltype` / `xamlautomationid`. The coordinate-click + `querySelectorAll` strategy in [../skills/ui-uno-platforms.md](../skills/ui-uno-platforms.md) (Playwright Testing Against Uno WASM) works here.
-- **Skia canvas renderer** - the whole app paints into one `<canvas>`. There are **no per-control DOM nodes**. `querySelectorAll("p")`, `getBoundingClientRect()` on text, and DOM/role selectors all return nothing. Coordinate-clicking by scanning DOM text is impossible.
+Uno paints the whole WASM app into one `<canvas>`. Per-control elements exist only in the accessibility tree (`#uno-semantics-root`), which is off until the user activates "Enable accessibility" or the app sets `FeatureConfiguration.AutomationPeer.AutoEnableAccessibility`. By default `querySelectorAll("p")`, `getBoundingClientRect()` on text, and DOM/role selectors all return nothing.
 
 Skia tests must not use `getByText`, role selectors, labels, or body text for app text. Functional assertions must prefer app-owned bridge state such as `window.__AppTestState` / `globalThis.__{app}TestState`. If the bridge does not exist yet, limit proof to canvas paint: visible size, nonblank fingerprint/pixel hash, stable chrome click, and fingerprint delta. Pixel-only tests are smoke only; name specs/classes as smoke and do not claim CRUD, nested children, or persistence correctness. Full CRUD stays in DOM-capable UIs unless Uno exposes reliable bridge state for every asserted transition.
 
-If the app paints to a Skia canvas, DOM selectors are not "flaky" - they are structurally absent. Use the bridge below: the app publishes its own state to `globalThis`, and Playwright waits on **state**, not DOM.
+DOM selectors are not "flaky" here - they are structurally absent. Use the bridge below: the app publishes its own state to `globalThis`, and Playwright waits on **state**, not DOM.
 
 Hard rule: a Skia-canvas Uno WASM test that uses `getByText`, role selectors, labels, or DOM text assertions is wrong. The browser DOM cannot expose text painted inside the canvas.
 
-Detect the renderer once: open the WASM app, run `document.querySelectorAll('[xamltype]').length` in the console. `0` with a single `<canvas>` present means Skia - use the bridge. Also assert at least one rendered canvas larger than 100x100; that proves the app painted something even though text is not in the DOM.
+Assert at least one rendered canvas larger than 100x100; that proves the app painted something even though text is not in the DOM.
 
 Name pixel-only specs/classes as smoke. They must not use CRUD, regression, workflow, or persistence wording unless bridge state proves each asserted transition.
 
