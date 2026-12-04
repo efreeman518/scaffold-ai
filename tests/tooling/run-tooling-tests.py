@@ -1447,13 +1447,14 @@ class CleanTmpTests(unittest.TestCase):
         self._git(root, "add", ".")
         self._git(root, "commit", "-m", "base")
         worktrees = root / ".tmp" / "worktrees"
-        for slug in ("merged", "dirty", "unmerged"):
+        for slug in ("merged", "dirty", "unmerged", "others-merged", "others-fresh"):
             self._git(root, "worktree", "add", str(worktrees / slug), "-b", f"feature/{slug}")
-        for slug in ("merged", "unmerged"):
+        for slug in ("merged", "unmerged", "others-merged"):
             (worktrees / slug / f"{slug}.txt").write_text(slug, encoding="utf-8")
             self._git(worktrees / slug, "add", ".")
             self._git(worktrees / slug, "commit", "-m", slug)
         self._git(root, "merge", "--ff-only", "feature/merged")
+        self._git(root, "merge", "--no-edit", "feature/others-merged")
         (worktrees / "dirty" / "scratch.txt").write_text("x", encoding="utf-8")
         stale_session = root / ".tmp" / "sessions" / "old"
         stale_session.mkdir(parents=True)
@@ -1470,7 +1471,10 @@ class CleanTmpTests(unittest.TestCase):
             for name in run_names:
                 (runs / name / "report.md").write_text(f"- workspace: {workspace}\n", encoding="utf-8")
 
+        owned = [str(worktrees / slug) for slug in ("merged", "dirty", "unmerged")]
         args = ["--root", str(root), "--base", "main", "--no-gh", "--keep-runs", "1"]
+        for path in owned:
+            args += ["--worktree", path]
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(clean_tmp.main(args), 0)
         self.assertTrue((worktrees / "merged").exists(), "dry run must not remove anything")
@@ -1481,10 +1485,21 @@ class CleanTmpTests(unittest.TestCase):
         self.assertFalse((worktrees / "merged").exists())
         self.assertTrue((worktrees / "dirty" / "scratch.txt").exists())
         self.assertTrue((worktrees / "unmerged" / "unmerged.txt").exists())
+        self.assertTrue((worktrees / "others-merged").exists(), "a merged worktree nobody named belongs to another session")
+        self.assertTrue((worktrees / "others-fresh").exists(), "a fresh worktree is an ancestor of base but is not ours")
         self.assertEqual([p.name for p in runs.iterdir()], ["20260103-000000"])
         self.assertTrue(shared.exists(), "workspace still referenced by a kept run must survive")
         self.assertFalse(old.exists())
         self.assertTrue(stale_session.exists(), "sessions stay while dirty/unmerged worktrees remain")
+
+    def test_rejects_worktree_that_is_not_registered(self):
+        root = Path(tempfile.mkdtemp(prefix="tooling-clean-"))
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        self._git(root, "init", "-b", "main")
+        self._git(root, "commit", "--allow-empty", "-m", "base")
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
+            clean_tmp.main(["--root", str(root), "--base", "main", "--no-gh",
+                            "--worktree", str(root / ".tmp" / "worktrees" / "typo")])
 
     def test_rejects_negative_retention(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):

@@ -4,10 +4,13 @@ Clean agent scratch under the repo-root `.tmp/` (stdlib only).
 
 Applies the rules in support/multi-agent.md section Agent Scratch:
 
-- `.tmp/worktrees/*`: a registered worktree is removed only when it has no uncommitted
-  or untracked changes AND its work is merged - HEAD is an ancestor of the base branch,
+- `.tmp/worktrees/*`: a registered worktree is removed only when the session names it
+  with --worktree (a session owns only the worktrees it created), it has no uncommitted
+  or untracked changes, AND its work is merged - HEAD is an ancestor of the base branch,
   or `gh` reports a merged PR whose head commit is HEAD (squash merges). Never forces.
-  Locked worktrees and unregistered directories are reported, not touched.
+  Merged worktrees nobody named, locked worktrees and unregistered directories are
+  reported, not touched: a fresh worktree another session just created is also an
+  ancestor of the base.
 - `git worktree prune` for registrations whose directory is already gone.
 - `.tmp/sessions/*`: removed when nothing inside changed for --session-days days, and only
   once no worktree remains under `.tmp/worktrees/` (open work may still need its logs).
@@ -20,8 +23,8 @@ workers are still running.
 
 Usage:
     python scripts/clean-tmp.py
-    python scripts/clean-tmp.py --apply
-    python scripts/clean-tmp.py --apply --base origin/main
+    python scripts/clean-tmp.py --apply --worktree .tmp/worktrees/<slug>-<suffix>
+    python scripts/clean-tmp.py --apply --base origin/main --worktree <path> --worktree <path>
 """
 
 from __future__ import annotations
@@ -117,17 +120,26 @@ def merged_reason(root: Path, head: str, branch: str | None, base: str, use_gh: 
     return None
 
 
-def clean_worktrees(root: Path, base: str, apply: bool, use_gh: bool) -> tuple[int, int]:
+def path_key(path: Path) -> str:
+    return os.path.normcase(str(path.resolve()))
+
+
+def clean_worktrees(root: Path, base: str, apply: bool, use_gh: bool, owned: list[Path]) -> tuple[int, int]:
     """Returns (failures, worktrees still present under .tmp/worktrees)."""
     scratch = root / ".tmp" / "worktrees"
     failures = 0
     remaining = 0
     registered: set[str] = set()
-    for entry in list_worktrees(root):
+    entries = [e for e in list_worktrees(root) if is_under(Path(e["worktree"]), scratch)]
+    known = {path_key(Path(e["worktree"])) for e in entries}
+    owned_keys = {path_key(p) for p in owned}
+    unknown = sorted(owned_keys - known)
+    if unknown:
+        # A mistyped path would otherwise remove nothing and still report success.
+        raise SystemExit(f"[fail] --worktree is not a registered worktree under {scratch}: {', '.join(unknown)}")
+    for entry in entries:
         path = Path(entry["worktree"])
-        if not is_under(path, scratch):
-            continue
-        registered.add(os.path.normcase(str(path.resolve())))
+        registered.add(path_key(path))
         rel = path.resolve().relative_to(root).as_posix()
         if "prunable" in entry:
             print(f"  [prune] {rel} (directory missing)")
@@ -148,6 +160,9 @@ def clean_worktrees(root: Path, base: str, apply: bool, use_gh: bool) -> tuple[i
         if not reason:
             print(f"  [keep]  {rel} (not merged into {base})")
             continue
+        if path_key(path) not in owned_keys:
+            print(f"  [keep]  {rel} ({reason}, but not named with --worktree; its session cleans it up)")
+            continue
         if not apply:
             print(f"  [would remove] {rel} ({reason})")
             continue
@@ -160,7 +175,7 @@ def clean_worktrees(root: Path, base: str, apply: bool, use_gh: bool) -> tuple[i
             print(f"  [removed] {rel} ({reason})")
     if scratch.is_dir():
         for child in sorted(scratch.iterdir()):
-            if child.is_dir() and os.path.normcase(str(child.resolve())) not in registered:
+            if child.is_dir() and path_key(child) not in registered:
                 remaining += 1
                 print(f"  [keep]  {child.relative_to(root).as_posix()} (not a registered worktree; inspect and delete by hand)")
     if apply:
@@ -275,6 +290,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--no-gh", action="store_true", help="skip the gh merged-PR check (squash merges then stay)")
     p.add_argument("--session-days", type=non_negative, default=7)
     p.add_argument("--keep-runs", type=non_negative, default=5)
+    p.add_argument(
+        "--worktree", type=Path, action="append", default=[],
+        help="a worktree under .tmp/worktrees this session created; repeatable. Only named worktrees are removed",
+    )
     args = p.parse_args(argv)
 
     root = main_checkout(args.root)
@@ -282,7 +301,7 @@ def main(argv: list[str] | None = None) -> int:
     mode = "apply" if args.apply else "dry run"
     print(f"== clean-tmp ({mode}) root={root} base={base} ==")
     print("worktrees:")
-    failures, open_worktrees = clean_worktrees(root, base, args.apply, use_gh=not args.no_gh)
+    failures, open_worktrees = clean_worktrees(root, base, args.apply, use_gh=not args.no_gh, owned=args.worktree)
     print("sessions:")
     failures += clean_sessions(root, args.session_days, args.apply, open_worktrees)
     print("golden-path runs:")
