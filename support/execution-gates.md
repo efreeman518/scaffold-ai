@@ -40,7 +40,7 @@ Phase-completion gates and the Pre-Merge Gate still run a full `dotnet restore` 
 
 Gate passes when build and the scoped test command succeed (plus any sub-phase-specific checks listed below).
 
-**Full-solution build flakiness (WASM/browser UI):** when the solution includes a WASM/browser UI project, its build target can lock its output DLL (VBCSCompiler), so a concurrent full-solution `dotnet build` fails intermittently. Prefer building per-project, run one build of a checkout at a time, and add `--disable-build-servers` to every build command in this file for such a solution, so none leaves a server holding the DLL. `dotnet build-server shutdown` can clear a lock a server already holds, but it stops the servers of every other build on the machine too, so run it only when none is running.
+**Full-solution build flakiness (WASM/browser UI):** when the solution includes a WASM/browser UI project, its build target can lock its output DLL (VBCSCompiler), so a concurrent full-solution `dotnet build` fails intermittently. Prefer building per-project, run one build of a checkout at a time, and add `--disable-build-servers` to every `dotnet` command that builds such a solution, whether listed here or in another checklist, so none leaves a server holding the DLL. `dotnet build-server shutdown` can clear a lock a server already holds, but it stops the servers of every other build on the machine too, so run it only when none is running.
 
 **TDD note:** For Phase 5a/5b, the TDD protocol expects tests to fail (red) before implementation and pass (green) after. The core loop verifies the green state. See [../ai/tdd-protocol.md](../ai/tdd-protocol.md).
 
