@@ -649,7 +649,7 @@ dotnet run 2>&1
 
 This bypasses Aspire orchestration and surfaces startup exceptions (DI failures, missing config, migration errors) directly in the console. Fix standalone first, then return to AppHost.
 
-**Common gotcha:** Orphaned `dotnet.exe` processes from prior runs can hold file locks and prevent builds. Check with `Get-Process -Name dotnet` and kill if needed.
+**Common gotcha:** Orphaned `dotnet.exe` processes from prior runs can hold file locks and prevent builds. Stop the one that holds the lock as [../support/troubleshooting.md](../support/troubleshooting.md) says for `MSB3027`.
 
 ---
 
