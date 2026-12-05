@@ -34,7 +34,7 @@ If that package is absent for an Android build, fix restore scope first. Do not 
 Expected platform files:
 
 - Android: `Platforms/Android/AndroidManifest.xml`, `Main.Android.cs` (`Uno.UI.Runtime.Android.NativeApplication`, whose `CreateHost()` builds the host with `UnoPlatformHostBuilder...UseAndroid()`), `MainActivity.Android.cs` (`Uno.UI.Runtime.Android.ApplicationActivity`), `Resources/`. Uno.Sdk sets the minimum Android API; keep `SupportedOSPlatformVersion` and the manifest's `minSdkVersion` equal to it.
-- iOS: `Platforms/iOS/Info.plist`, `Entitlements.plist`, `Main.iOS.cs`, `PrivacyInfo.xcprivacy`, launch images. Uno.Sdk sets the minimum iOS version. An app adopted from Uno 6 that keeps `ApplicationData` settings calls `ApplicationDataMigrator.MigrateSettings()` once before the first settings read, or iOS users lose them after the update.
+- iOS: `Platforms/iOS/Info.plist`, `Entitlements.plist`, `Main.iOS.cs`, `PrivacyInfo.xcprivacy`, launch images. Uno.Sdk sets the minimum iOS version. An app adopted from Uno 6 that keeps `ApplicationData` settings calls `ApplicationDataMigrator.MigrateSettings()` once before the first settings read, or iOS users lose them after the update. The move is one-way: an older build installed later, and native code reading `NSUserDefaults.StandardUserDefaults`, no longer see them (native readers use the `UnoApplicationData` suite).
 - WebAssembly: `Platforms/WebAssembly/WasmScripts/AppManifest.js`.
 
 Windows can keep an iOS compile gate when the .NET iOS workload is available, but iOS simulator/device UI testing requires macOS or a Mac build host.

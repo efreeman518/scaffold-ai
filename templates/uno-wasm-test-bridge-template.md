@@ -71,13 +71,14 @@ Rules:
 
 ### File: `src/UI/{Project}.Uno/Testing/{Project}TestBridge.cs`
 
-> **Single-project caveat.** Do not use a `.wasm.cs` suffix for this file. Under `UnoSingleProject=true` the `.wasm.cs` platform-suffix convention is **not** auto-included in compilation, so the bridge type silently goes missing from the WASM build. Use a plain `{Project}TestBridge.cs` and gate the contents with `#if __WASM__` (as below) - the guard, not the filename, is what keeps the bridge out of Android/iOS/desktop builds.
+> **Browser-only file.** Uno.Sdk compiles `*.wasm.cs` and `*.browserwasm.cs` only for `browserwasm`; a plain `{Project}TestBridge.cs` gated with `#if __WASM__` (as below) does the same. Either keeps the bridge out of Android/iOS/desktop builds.
 
 ```csharp
 #if __WASM__
 using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace {Project}.Uno.Testing;
 
@@ -136,24 +137,23 @@ internal static partial class {Project}TestBridge
     {
         if (!_enabled) return;
 
-        var snapshot = JsonSerializer.Serialize(new
-        {
-            testMode = true,
-            page,
-            section,
-            hasToken = auth == "authenticated",
-            onboardingComplete = onboarding == "complete",
-            status,
-            error,
-            auth,
-            onboarding,
-            adsVisible,
-            ready
-        });
+        // Source-generated metadata: reflection serialization fails in a trimmed WASM publish.
+        var snapshot = JsonSerializer.Serialize(
+            new BridgeState(true, page, section, auth == "authenticated", onboarding == "complete",
+                status, error, auth, onboarding, adsVisible, ready),
+            BridgeJsonContext.Default.BridgeState);
         using var state = ParseJson(snapshot);
         JSHost.GlobalThis.SetProperty("__{app}TestState", state);
     }
 }
+
+internal sealed record BridgeState(
+    bool TestMode, string Page, string Section, bool HasToken, bool OnboardingComplete,
+    string Status, string? Error, string Auth, string Onboarding, bool AdsVisible, bool Ready);
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(BridgeState))]
+internal sealed partial class BridgeJsonContext : JsonSerializerContext;
 #endif
 ```
 
@@ -286,7 +286,7 @@ public class {Entity}CanvasTests
 }
 ```
 
-For Node/TS Playwright, the same shape applies: `await page.waitForFunction(() => globalThis.__{app}TestState?.status === "ready", { timeout: remainingStartupMilliseconds })`, then read fields off the returned handle. The fixture owns one startup deadline across restore, build, AppHost, readiness, and browser launch; per-step caps may be shorter but cannot reset it ([../skills/testing-quality.md](../skills/testing-quality.md)).
+For Node/TS Playwright, the same shape applies: `await page.waitForFunction(() => globalThis.__{app}TestState?.status === "ready" ? globalThis.__{app}TestState : undefined, undefined, { timeout: remainingStartupMilliseconds })` (argument second, options third), then read fields with `handle.jsonValue()`. The fixture owns one startup deadline across restore, build, AppHost, readiness, and browser launch; per-step caps may be shorter but cannot reset it ([../skills/testing-quality.md](../skills/testing-quality.md)).
 
 ## Verification
 
