@@ -17,11 +17,22 @@ Skia tests must not use `getByText`, role selectors, labels, or body text for ap
 
 DOM selectors are not "flaky" here - they are structurally absent. Use the bridge below: the app publishes its own state to `globalThis`, and Playwright waits on **state**, not DOM.
 
-Hard rule: a Skia-canvas Uno WASM test that uses `getByText`, role selectors, labels, or DOM text assertions is wrong. The browser DOM cannot expose text painted inside the canvas.
+Hard rule, outside tests of the accessibility tree (Accessibility Tree (Uno 7.0), below): a Skia-canvas Uno WASM test that uses `getByText`, role selectors, labels, or DOM text assertions is wrong. The browser DOM cannot expose text painted inside the canvas.
 
-Assert at least one rendered canvas larger than 100x100; that proves the app painted something even though text is not in the DOM.
+Assert at least one rendered canvas larger than 100x100 with a frame that is not blank (pixels differ from the background); together they prove the app painted something even though text is not in the DOM.
 
 Name pixel-only specs/classes as smoke. They must not use CRUD, regression, workflow, or persistence wording unless bridge state proves each asserted transition.
+
+## Accessibility Tree (Uno 7.0)
+
+The tree appears when a screen-reader user presses Uno's "Enable accessibility" element (`#uno-enable-accessibility`); tests press it too. Uno documents `FeatureConfiguration.AutomationPeer.AutoEnableAccessibility = true` as a testing switch with a runtime cost: in production only as a recorded decision with the cost measured. Every Uno 7.0 WASM app closes the gaps below, since they reach every screen-reader user. Each is a GR-08 temporary exception (removal: Uno.Sdk 7.1 stable or later, then recheck) validated by a browser test comparing the tree (names, roles, Tab order, keys, 200% and 400% zoom) with a baseline:
+
+- **Positions on 7.0.x are wrong.** Uno 7.0 places each element relative to its immediate parent, missing a non-semantic ancestor's offset from the same arrange pass, so coordinate clicks from element bounds hit the wrong control. Fixed for 7.1 (unoplatform/uno PR 26242); until 7.1 is stable, do not click from element bounds.
+- **First enable hides the node.** Uno reports every element as off screen and re-evaluates it when enabled state changes, hiding the node until the next layout move, which a menu item or command-enabled button never gets. Evaluate the peer once at `Loading` (`InvalidatePeer`) so the first value settles before layout positions the node.
+- **TextBlocks.** A plain TextBlock joins the tree only if it has text when it joins, so text bound later is never read, and re-adding it lands out of reading order. Naming a TextBlock keeps it in the tree, but Uno then exposes it as a role-less or `group` element: name it after its own text from construction (an implicit style with an attached behavior), and, in a same-origin script under `WasmScripts`, drop the `group` role and set `data-uno-standalone-text="true"` on TextBlock elements (a MutationObserver) so Uno writes the text as content.
+- **Enter and Space activate twice.** Uno's button, link, combo box and check box elements activate themselves and Uno's document key handler passes the same key to the focused control again, so a toggle undoes itself. Stop the key at the body for those elements.
+- **State Uno does not keep current.** A closed ComboBox reports its selection only while open (carry the selected text in `AutomationProperties.HelpText`); a TextBox does not raise the IsReadOnly change; focusability is fixed when the control is created, so a control enabled later stays out of the Tab order until the change is raised.
+- **Live regions announce twice.** Uno announces a live TextBlock through its own announcer; remove the element's `aria-live`.
 
 ## Bridge contract
 
@@ -75,8 +86,9 @@ Rules:
 
 ```csharp
 #if __WASM__
+using System.Runtime.InteropServices.JavaScript;
+using System.Runtime.Versioning;
 using System.Text.Json;
-using Uno.Foundation; // WebAssemblyRuntime.InvokeJS
 
 namespace {Project}.Uno.Testing;
 
@@ -87,14 +99,19 @@ namespace {Project}.Uno.Testing;
 /// Default-off: nothing is published unless the app is launched with ?{app}TestMode=true.
 /// Never compiled into Android/iOS/desktop builds (#if __WASM__).
 /// </summary>
-internal static class {Project}TestBridge
+[SupportedOSPlatform("browser")]
+internal static partial class {Project}TestBridge
 {
+    // Source-generated interop: InvokeJS evaluates strings and needs 'unsafe-eval', which the app's CSP refuses.
+    [JSImport("globalThis.JSON.parse")]
+    private static partial JSObject ParseJson(string json);
+
     private static bool _enabled;
 
     /// <summary>Call once at app startup, before the shell renders.</summary>
     public static void Initialize()
     {
-        var query = WebAssemblyRuntime.InvokeJS("globalThis.location.search");
+        var query = JSHost.GlobalThis.GetPropertyAsJSObject("location")?.GetPropertyAsString("search") ?? string.Empty;
         var args = System.Web.HttpUtility.ParseQueryString(query);
         _enabled = string.Equals(args["{app}TestMode"], "true", StringComparison.OrdinalIgnoreCase);
         if (!_enabled) return; // production: bridge is inert
@@ -142,7 +159,7 @@ internal static class {Project}TestBridge
             adsVisible,
             ready
         });
-        WebAssemblyRuntime.InvokeJS($"globalThis.__{app}TestState = {snapshot};");
+        JSHost.GlobalThis.SetProperty("__{app}TestState", ParseJson(snapshot));
     }
 }
 #endif
@@ -232,7 +249,7 @@ Node/TypeScript runner rules:
 ```csharp
 /// <summary>
 /// Skia-canvas WASM smoke for {Entity}. Tier: Test.PlaywrightUI (browser) - waits on the
-/// globalThis.__{app}TestState bridge because the Skia renderer exposes no per-control DOM.
+/// globalThis.__{app}TestState bridge because the canvas exposes no per-control DOM unless the accessibility tree is on.
 /// The shared WasmAppHost fixture starts Aspire, restores/builds browserwasm, and resolves
 /// dynamic endpoints. The test asserts on published state and saves a screenshot artifact.
 /// Manual run (Docker must be running; local stack script is optional):

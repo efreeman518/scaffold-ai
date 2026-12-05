@@ -110,7 +110,7 @@ Playwright requires a real hosted stack. It cannot run on `WebApplicationFactory
 
 ### Baseline Rules
 
-- Use Page Object Model. **Language split:** author page objects in **C# only for stable, strongly-typed smoke paths that benefit from typed orchestration** - the Gateway/Blazor happy path is the canonical case. Keep React and Uno page/test helpers in **TypeScript** unless a concrete maintenance reason (e.g. an MSTest runner that must own the flow) justifies a C# wrapper. Do not port a working TypeScript suite to C# for uniformity's sake; the renderer-specific helpers (canvas bridge, coordinate-click) live more naturally in TS.
+- Use Page Object Model. **Language split:** author page objects in **C# only for stable, strongly-typed smoke paths that benefit from typed orchestration** - the Gateway/Blazor happy path is the canonical case. Keep React and Uno page/test helpers in **TypeScript** unless a concrete maintenance reason (e.g. an MSTest runner that must own the flow) justifies a C# wrapper. Do not port a working TypeScript suite to C# for uniformity's sake; the renderer-specific helpers (canvas bridge) live more naturally in TS.
 - Prefer stable selectors (`data-testid`).
 - Every selector a post-deploy smoke test asserts must be pinned by a fast-lane component test (bUnit for Blazor) whose failure message names the smoke spec. A deploy-gated suite is the slowest possible place to discover a renamed selector: a refactor that drops the anchor passes CI green and only fails after the next deploy, and stays red until someone correlates the two.
 - Settings-style DTOs (client writes, server validates, client re-reads) get one round-trip test: client-serialize -> server-validate -> client-parse. Route paths, validation limits, and enum wire-strings drift independently across client, server validator, and test mocks, and a catch-all route fallback makes the drift silent - four "settings don't save" incidents in one consumer week traced to exactly these.
@@ -197,7 +197,7 @@ When `Test.PlaywrightUI` is a C# MSTest project that drives an existing TypeScri
 ### Browser synchronization and lookup contract
 
 - Do not click after only `DOMContentLoaded`, a splash disappearance, or a guessed delay. Wait for an explicit app-interactive marker owned by the UI, then begin actions.
-- Detect the renderer before choosing selectors. Prefer roles, labels, test IDs, and other semantic DOM locators whenever real elements exist.
+- Prefer roles, labels, test IDs, and other semantic DOM locators where real elements exist (Blazor, React); Uno uses the canvas bridge.
 - Scope popover/menu locators to the currently visible/open container. Global selectors can hit stale, hidden overlays retained by the component framework.
 - Register `page.waitForResponse(...)` before the click, Enter, or submit that initiates a mutation; match route and method, then assert the exact expected status, including `412` for a stale concurrency write.
 - After a mutation, assert a visible server-acknowledged state that is durable, such as the returned ID, exact normalized row cell, persisted field value, or refreshed detail. A transient toast alone is not proof, and click completion is not synchronization.
@@ -220,7 +220,7 @@ if (await section.getAttribute("aria-expanded") !== "true") await section.click(
 
 ### Uno WASM: Canvas Test Bridge
 
-Uno paints the app to a single Skia `<canvas>`. Per-control elements exist only in the accessibility tree (`#uno-semantics-root`), which is off until the user activates "Enable accessibility" or the app sets `FeatureConfiguration.AutomationPeer.AutoEnableAccessibility` before building the host, so DOM/text/role selectors and coordinate-clicking fail by default. Hard rule: a Skia-canvas Uno WASM test that uses `getByText`, role selectors, labels, or DOM text assertions is wrong. The browser DOM cannot expose text painted inside the canvas. Scaffold a browser-only test bridge that publishes app state to `globalThis.__{app}TestState` (query-string gated, default-off, real Gateway local auth) and have Playwright wait on state. The bridge state must include enough app-neutral fields for assertions: `page`, `section`, `hasToken`, `onboardingComplete`, `status`, and `error`. Tag these `[TestCategory("WasmUI")]`. Full pattern: [../templates/uno-wasm-test-bridge-template.md](../templates/uno-wasm-test-bridge-template.md). Assert a rendered canvas larger than 100x100; never assert user-facing text with `getByText` against a Skia-canvas Uno app. An app that enables the tree for screen readers can address controls through it, but on Uno 7.0.x element bounds are offset wrongly, so coordinate clicks miss; see [ui-uno-platforms.md - Browser accessibility tree on Uno 7](ui-uno-platforms.md#browser-accessibility-tree-on-uno-7-skia-wasm).
+Uno paints the app to a single Skia `<canvas>`. Per-control elements exist only in the accessibility tree (`#uno-semantics-root`), which is off until the user activates "Enable accessibility" or the app sets `FeatureConfiguration.AutomationPeer.AutoEnableAccessibility` before building the host, so DOM/text/role selectors and coordinate-clicking fail by default. Hard rule, outside tests of the accessibility tree: a Skia-canvas Uno WASM test that uses `getByText`, role selectors, labels, or DOM text assertions is wrong. The browser DOM cannot expose text painted inside the canvas. Scaffold a browser-only test bridge that publishes app state to `globalThis.__{app}TestState` (query-string gated, default-off, real Gateway local auth) and have Playwright wait on state. The bridge state must include enough app-neutral fields for assertions: `page`, `section`, `hasToken`, `onboardingComplete`, `status`, and `error`. Tag these `[TestCategory("WasmUI")]`. Full pattern: [../templates/uno-wasm-test-bridge-template.md](../templates/uno-wasm-test-bridge-template.md). Assert a rendered canvas larger than 100x100 whose frame is not blank; never assert user-facing text with `getByText` against a Skia-canvas Uno app. An app that enables the tree for screen readers can address controls through it, but on Uno 7.0.x element bounds are offset wrongly, so coordinate clicks miss; see that template's section Accessibility Tree (Uno 7.0).
 
 Canvas-only fingerprint or visual-delta tests are valid only as `WasmUI` smoke and must be named as smoke, not CRUD/workflow coverage.
 
@@ -229,7 +229,7 @@ The bridge cannot see whether anything was actually drawn: a brand mark with an 
 Recommended Uno WASM generation rule:
 
 - Generate bridge-backed functional tests plus canvas smoke. If bridge state does not exist yet, generate only smoke-named canvas checks.
-- Never generate DOM text selectors unless the app enables the accessibility tree.
+- Never generate DOM text selectors outside tests of the accessibility tree.
 - C# wrapper starts AppHost and runs TypeScript; no browser-clicking C# page objects for Uno.
 
 Canvas-first fallback hierarchy:

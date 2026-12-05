@@ -113,7 +113,7 @@ Useful primitives:
 - Add only when enabled:
     - `Azure.Search.Documents` + `Aspire.Hosting.Azure.Search` for search
     - `Azure.AI.OpenAI` only if a component needs the Azure OpenAI client directly (embeddings, a FlowEngine Azure-OpenAI connector)
-    - `OpenAI` + `Microsoft.Extensions.AI.OpenAI` for `OpenAICompatible`; bind the configured endpoint, secret API key, and model through the OpenAI client and expose it as `IChatClient`. Keep `OpenAI` at the version `Microsoft.Extensions.AI.OpenAI` depends on: a newer one compiles, then Responses streaming throws `MissingMethodException`
+    - `OpenAI` + `Microsoft.Extensions.AI.OpenAI` for `OpenAICompatible`; bind the configured endpoint, secret API key, and model through the OpenAI client and expose it as `IChatClient`. Let `OpenAI` flow from `Microsoft.Extensions.AI.OpenAI` instead of pinning it (a direct reference carries no version): a mismatched pair compiles, then the Responses adapter throws `MissingMethodException`; the provider smoke test builds the adapter and streams one reply
     - `Azure.AI.Projects` + `Microsoft.Agents.AI.Foundry` when consuming a Foundry **project** or **server-hosted/pre-existing agent** from app code (the `AIProjectClient.AsAIAgent(...)` path). If only a prerelease exists, use the latest compatible prerelease under the temporary-exception rule.
     - `Microsoft.Agents.Workflows` for workflow orchestration
 

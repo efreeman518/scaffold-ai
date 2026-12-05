@@ -376,7 +376,7 @@ The MudBlazor analyzer emits `MUD0002 Illegal Attribute` warnings for several of
 
 **Shared state from a layout.** Publish an object that pages read through a scoped `CascadingValueSource<T>` and call `NotifyChangedAsync` only when it changes. `<CascadingValue Value="@_object">` around `@Body` sets every page's parameters on each layout render. If the layout renders for a global busy indicator, a page that loads data in `OnParametersSetAsync` calls the API, which renders the layout again, without end.
 
-**`MudTooltip` opens only on `:focus-visible`.** A browser test reaches it with Tab, not a script focus after a mouse click. A bUnit test sets up `mudElementRef.isFocusVisible` to return true.
+**On focus, `MudTooltip` opens only on `:focus-visible`.** A browser test of the keyboard path reaches it with Tab, not a script focus after a mouse click; hover tests stay hover. A bUnit test sets up `mudElementRef.isFocusVisible` to return true.
 
 ## Auth
 

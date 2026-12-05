@@ -422,4 +422,6 @@ builder.AddDotnetProject("{project}-uno", "../../{Project}.Uno.WasmHost/{Project
     .WithExternalHttpEndpoints();
 ```
 
+Under `IsAspireTesting()`, add `.WithBuildEnvironment("SkipUnoWasmBuild", "true")` to the wrapper so test startup does not rebuild WASM ([../templates/test-templates-aspire.md](../templates/test-templates-aspire.md)).
+
 When the wrapper serves stale or mixed files after rebuilds, refresh by navigating to the root URL in a new browser tab. Uno browserwasm package hashes change per rebuild, so a normal reload can keep requesting old package paths.
