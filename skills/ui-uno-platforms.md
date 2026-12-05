@@ -34,10 +34,14 @@ If that package is absent for an Android build, fix restore scope first. Do not 
 Expected platform files:
 
 - Android: `Platforms/Android/AndroidManifest.xml`, `Main.Android.cs` (`Uno.UI.Runtime.Android.NativeApplication`, whose `CreateHost()` builds the host with `UnoPlatformHostBuilder...UseAndroid()`), `MainActivity.Android.cs` (`Uno.UI.Runtime.Android.ApplicationActivity`), `Resources/`. Uno.Sdk sets the minimum Android API; keep `SupportedOSPlatformVersion` and the manifest's `minSdkVersion` equal to it.
-- iOS: `Platforms/iOS/Info.plist`, `Entitlements.plist`, `Main.iOS.cs`, `PrivacyInfo.xcprivacy`, launch images. Uno.Sdk sets the minimum iOS version. An app adopted from Uno 6 that keeps `ApplicationData` settings calls `ApplicationDataMigrator.MigrateSettings()` once before the first settings read, or iOS users lose them after the update. The move is one-way: an older build installed later, and native code reading `NSUserDefaults.StandardUserDefaults`, no longer see them (native readers use the `UnoApplicationData` suite).
+- iOS: `Platforms/iOS/Info.plist`, `Entitlements.plist`, `Main.iOS.cs`, `PrivacyInfo.xcprivacy`, launch images. Uno.Sdk sets the minimum iOS version. An app adopted from Uno 6 that keeps `ApplicationData` settings calls `ApplicationDataMigrator.MigrateSettings()` on every launch before the first settings read, catching its `IOException`, or iOS users lose them after the update. The move is one-way: an older build installed later, and native code reading `NSUserDefaults.StandardUserDefaults`, no longer see them (native readers use the `UnoApplicationData` suite). Legacy keys can survive migration (a failure, or a removal Uno could not save) and are reimported, so sign-out deletes auth keys from `NSUserDefaults.StandardUserDefaults` too and succeeds only once both are saved.
 - WebAssembly: `Platforms/WebAssembly/WasmScripts/AppManifest.js`.
 
 Windows can keep an iOS compile gate when the .NET iOS workload is available, but iOS simulator/device UI testing requires macOS or a Mac build host.
+
+## Uno 7 platform API changes
+
+- `SkiaSharp.Views.Uno.WinUI` fails at startup: on Skia targets derive from `SKCanvasElement` (layout units for drawing and hit tests); a class library deriving from it lists `Skia` in `UnoFeatures`. WinAppSDK heads: [Skia off on WinAppSDK](https://platform.uno/docs/articles/migrating-to-uno-7/packages.html#skia-uno-feature-off-on-windows-winappsdk).
 
 ## WASM Debugging Ladder
 
@@ -187,6 +191,7 @@ Static hosting rules:
 - Content-hashed framework assets may use long-lived `public, immutable` caching.
 - `index.html`, generated bootstrap files, `package_*` configuration, manifests, and runtime configuration must revalidate or use `no-store`; never cache deployment-varying bootstrap configuration as immutable.
 - Uno 7 publishes `uno-config.js` at the site root, not in `package_<hash>/`, under an address that survives deploys: serve it with `Cache-Control: no-cache`. The bootstrapper rewrites it and deletes its `.br`/`.gz` siblings after the static-assets manifest is written, so `MapStaticAssets` answers it with an empty 200 and the app never starts. Serve that one file from disk ahead of the manifest endpoints, and cover it with a host contract test.
+- Uno.Wasm.Bootstrap 10.1+ calls `Bootstrap.ResourceLoader.require(...)`: patching its `require(` strings hangs the splash.
 - Parse `Accept-Encoding` tokens and quality values. Do not serve `br` or `gzip` when its `q=0`, and choose the highest supported acceptable encoding rather than substring matching the header.
 - When serving a `.br` or `.gz` variant, set `Content-Encoding` but preserve the original asset's content type.
 - Return 404 for a missing asset-looking path before SPA fallback. Fallback to `index.html` only for extensionless client routes. The same holds in an nginx image: a location for paths with an extension uses `try_files $uri =404`, only extensionless routes fall back to `/index.html`, and `index.html` is served with `Cache-Control: no-cache`.
