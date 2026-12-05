@@ -342,6 +342,8 @@ private static void RegisterRoutes(IViewRegistry views, IRouteRegistry routes)
 
 ### XAML Pitfalls
 
+- **`TextBlock` has no `Background`**: wrap it in a `Border`.
+- **`PrimaryLanguageOverride`** changes `CultureInfo` only at the next start: to switch formatting now, also set `CultureInfo.CurrentCulture`, `CurrentUICulture` and their `DefaultThread*` values.
 - **`TreeViewItemTemplateSelector`** does not exist. Use `<DataTemplate>` directly inside `<TreeView.ItemTemplate>`.
 - **`uen:NavigationBar`** (`Uno.Extensions.Navigation.UI.NavigationBar`) does not exist. For top bars use `utu:NavigationBar` from `Uno.Toolkit.UI`, or omit and rely on `NavigationView` header.
 - **`uen:ContentControl`** doesn't exist. For navigation content regions, use `<Frame />` inside a `<Grid uen:Region.Attached="true">`.
