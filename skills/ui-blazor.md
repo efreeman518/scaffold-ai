@@ -374,7 +374,7 @@ The MudBlazor analyzer emits `MUD0002 Illegal Attribute` warnings for several of
 
 **API drift on `ShowMessageBoxAsync`.** Some MudBlazor releases ship without the `ShowMessageBoxAsync` extension; the `ConfirmDialog.razor` fallback and caller pattern live in [ui-blazor-forms.md](ui-blazor-forms.md) section MudBlazor `ShowMessageBoxAsync` Fallback. Decide once per scaffold (`ShowMessageBoxAsync` vs `ConfirmDialog`) and use it everywhere; pinning MudBlazor to a known-good range in `Directory.Packages.props` is the alternative.
 
-**Shared state from a layout** goes through FloatService (below), never `<CascadingValue Value="@_object">` around `@Body`, which sets every page's parameters on each layout render. A page reloads only on the FloatService events it needs, not on busy-state changes. If the layout renders for a global busy indicator, a page that loads data in `OnParametersSetAsync` calls the API, which renders the layout again, without end.
+**Shared state from a layout** goes through FloatService (section FloatService - Scoped State Hub, above; add a property and a change event there for other layout-owned state), never `<CascadingValue Value="@_object">` around `@Body`, which sets every page's parameters on each layout render. A page reloads only on the FloatService events it needs, not on busy-state changes. With a cascading value, if the layout renders for a global busy indicator, a page that loads data in `OnParametersSetAsync` calls the API, which renders the layout again, without end.
 
 **On focus, `MudTooltip` opens only on `:focus-visible`.** A browser test of the keyboard path reaches it with Tab, not a script focus after a mouse click; hover tests stay hover. A bUnit test sets up `mudElementRef.isFocusVisible` to return true.
 

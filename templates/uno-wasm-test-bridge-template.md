@@ -35,7 +35,7 @@ globalThis.__{app}TestState = {
   hasToken: true,             // token/session present after test auth
   onboardingComplete: true,   // normalized boolean for common assertions
   status: "ready",            // "starting" | "authenticating" | "ready" | "error"
-  error: null,                // { type, message } only when startup fails
+  error: null,                // "Type: message" string only when startup fails
   auth: "authenticated",     // "anonymous" | "authenticating" | "authenticated"
   onboarding: "complete",    // "fresh" | "in-progress" | "complete"
   adsVisible: false,         // any flag the test asserts on
@@ -286,7 +286,7 @@ public class {Entity}CanvasTests
 }
 ```
 
-For Node/TS Playwright, the same shape applies: `await page.waitForFunction(() => globalThis.__{app}TestState?.status === "ready" ? globalThis.__{app}TestState : undefined, undefined, { timeout: remainingStartupMilliseconds })` (argument second, options third), then read fields with `handle.jsonValue()`. The fixture owns one startup deadline across restore, build, AppHost, readiness, and browser launch; per-step caps may be shorter but cannot reset it ([../skills/testing-quality.md](../skills/testing-quality.md)).
+For Node/TS Playwright, the same shape applies: `await page.waitForFunction(() => (globalThis as any).__{app}TestState?.status === "ready" ? (globalThis as any).__{app}TestState : undefined, undefined, { timeout: remainingStartupMilliseconds })` (argument second, options third), then read fields with `handle.jsonValue()`. The fixture owns one startup deadline across restore, build, AppHost, readiness, and browser launch; per-step caps may be shorter but cannot reset it ([../skills/testing-quality.md](../skills/testing-quality.md)).
 
 ## Verification
 
