@@ -34,7 +34,7 @@ If that package is absent for an Android build, fix restore scope first. Do not 
 Expected platform files:
 
 - Android: `Platforms/Android/AndroidManifest.xml`, `Main.Android.cs` (`Uno.UI.Runtime.Android.NativeApplication`, whose `CreateHost()` builds the host with `UnoPlatformHostBuilder...UseAndroid()`), `MainActivity.Android.cs` (`Uno.UI.Runtime.Android.ApplicationActivity`), `Resources/`. Uno.Sdk sets the minimum Android API; keep `SupportedOSPlatformVersion` and the manifest's `minSdkVersion` equal to it.
-- iOS: `Platforms/iOS/Info.plist`, `Entitlements.plist`, `Main.iOS.cs`, `PrivacyInfo.xcprivacy`, launch images. Uno.Sdk sets the minimum iOS version. An app adopted from Uno 6 that keeps `ApplicationData` settings calls `ApplicationDataMigrator.MigrateSettings()` once before the first settings read, or iOS users lose them after the update. The move is one-way: an older build installed later, and native code reading `NSUserDefaults.StandardUserDefaults`, no longer see them (native readers use the `UnoApplicationData` suite).
+- iOS: `Platforms/iOS/Info.plist`, `Entitlements.plist`, `Main.iOS.cs`, `PrivacyInfo.xcprivacy`, launch images. Uno.Sdk sets the minimum iOS version. An app adopted from Uno 6 that keeps `ApplicationData` settings calls `ApplicationDataMigrator.MigrateSettings()` once before the first settings read, or iOS users lose them after the update. The move is one-way: an older build installed later, and native code reading `NSUserDefaults.StandardUserDefaults`, no longer see them (native readers use the `UnoApplicationData` suite). `MigrateSettings()` can throw after copying and before removing the legacy copy; call it again before sign-out clears auth keys, or a later run can bring the signed-out session back.
 - WebAssembly: `Platforms/WebAssembly/WasmScripts/AppManifest.js`.
 
 Windows can keep an iOS compile gate when the .NET iOS workload is available, but iOS simulator/device UI testing requires macOS or a Mac build host.
@@ -197,6 +197,14 @@ Static hosting rules:
 - Every Uno 7.0 WASM app closes the accessibility-tree gaps in [../templates/uno-wasm-accessibility-template.md](../templates/uno-wasm-accessibility-template.md); load it with the WASM head.
 - Every Uno library built with Uno's default font sets Open Sans in a module initializer that runs when the app first touches the library. With `UnoDefaultFont=None`, set the app's body face again on each `AppDomain.AssemblyLoad`, or late-loaded libraries switch text to a face that is not shipped.
 - Keep image decoding on a same-origin worker; do not add `unsafe-eval` for test bridges (`JSImport`, not `InvokeJS`).
+
+### Uno 7 API changes
+
+- `PrimaryLanguageOverride` switches resource lookup at once but `CultureInfo` only at the next app start: where formatting must switch in the same session, also set `CultureInfo.CurrentCulture`, `CurrentUICulture` and their `DefaultThread*` values (`CurrentCulture` is async-local).
+- `SkiaSharp.Views.Uno.WinUI` (`SKXamlCanvas`) fails at startup: derive from Uno's `SKCanvasElement`, which draws in layout units, and drop `RasterizationScale`/canvas-size math. Share one scale between painting and pointer hit tests.
+- `TextBlock` has no `Background` (wrap it in a `Border`); `Window.Activated` reports `WindowActivationState`.
+- `PointerPointProperties.MouseWheelDelta` is not implemented on Android and iOS (Uno0001); never make wheel input the only path.
+- Uno.Wasm.Bootstrap calls `Bootstrap.ResourceLoader.require(...)`: a dev host that string-patches the bootstrap on `require(` corrupts it and the app never leaves the splash. Do not patch the bootstrap.
 
 ### ICU data size (Skia WASM)
 
