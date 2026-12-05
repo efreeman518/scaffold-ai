@@ -41,7 +41,7 @@ Windows can keep an iOS compile gate when the .NET iOS workload is available, bu
 
 ## Uno 7 platform API changes
 
-- `SkiaSharp.Views.Uno.WinUI` fails at startup: on Skia targets derive from `SKCanvasElement` (layout units, for drawing and hit tests alike); a class library deriving from it lists `Skia` in `UnoFeatures`. A WinAppSDK head follows Uno's [Skia on WinAppSDK](https://platform.uno/docs/articles/migrating-to-uno-7/packages.html) rule.
+- `SkiaSharp.Views.Uno.WinUI` fails at startup: on Skia targets derive from `SKCanvasElement` (layout units, for drawing and hit tests alike); a class library deriving from it lists `Skia` in `UnoFeatures`. A WinAppSDK head follows Uno's [Skia off on WinAppSDK](https://platform.uno/docs/articles/migrating-to-uno-7/packages.html#skia-uno-feature-off-on-windows-winappsdk) rule.
 
 ## WASM Debugging Ladder
 
