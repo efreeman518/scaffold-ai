@@ -192,6 +192,23 @@ Static hosting rules:
 - Return 404 for a missing asset-looking path before SPA fallback. Fallback to `index.html` only for extensionless client routes. The same holds in an nginx image: a location for paths with an extension uses `try_files $uri =404`, only extensionless routes fall back to `/index.html`, and `index.html` is served with `Cache-Control: no-cache`.
 - Add host contract tests for cache classification, encoding quality, MIME preservation, asset 404 behavior, path separators/case, and survival of host-owned files in the final staged publish directory.
 
+### Browser accessibility tree on Uno 7 (Skia WASM)
+
+For screen readers, set `FeatureConfiguration.AutomationPeer.AutoEnableAccessibility = true` before building the host, so the tree exists without Uno's "Enable accessibility" button. Close Uno 7.0's gaps below, each commented with its removal condition and covered by a browser test that compares the tree (names, roles, Tab order, keys, 200% and 400% zoom) with a baseline:
+
+- **Positions on 7.0.x are wrong.** Uno 7.0 places each element relative to its immediate parent, missing a non-semantic ancestor's offset from the same arrange pass, so coordinate clicks from element bounds hit the wrong control. Fixed in 7.1 (unoplatform/uno PR 26242); target 7.1 or later.
+- **First enable hides the node.** Uno reports every element as off screen and re-evaluates it when enabled state changes, hiding the node until the next layout move, which a menu item or command-enabled button never gets. Evaluate the peer once at `Loading` (`InvalidatePeer`) so the first value settles before layout positions the node.
+- **TextBlocks.** A plain TextBlock joins the tree only if it has text when it joins, so text bound later is never read, and re-adding it lands out of reading order. Naming a TextBlock keeps it in the tree, but Uno then exposes it as a role-less or `group` element: name it after its own text from construction (an implicit style with an attached behavior), and mark the element as Uno's standalone text in a small shell script so it reads as text.
+- **Enter and Space activate twice.** Uno's button, link, combo box and check box elements activate themselves and Uno's document key handler passes the same key to the focused control again, so a toggle undoes itself. Stop the key at the body for those elements.
+- **State Uno does not keep current.** A closed ComboBox reports its selection only while open (carry the selected text in `AutomationProperties.HelpText`); a TextBox does not raise the IsReadOnly change; focusability is fixed when the control is created, so a control enabled later stays out of the Tab order until the change is raised.
+- **Live regions announce twice.** Uno announces a live TextBlock through its own announcer; remove the element's `aria-live`.
+- **Default font.** Every Uno library built with Uno's default font sets Open Sans in a module initializer that runs when the app first touches the library. With `UnoDefaultFont=None`, set the app's body face again on each `AppDomain.AssemblyLoad`, or late-loaded libraries switch text to a face that is not shipped.
+- **Content-Security-Policy.** Keep image decoding on a same-origin worker; do not add `unsafe-eval` for test bridges (`JSImport`, not `InvokeJS`).
+
+### ICU data size (Skia WASM)
+
+Uno's text layout embeds a 5.5 MB ICU data file (`Uno.icu-wasm`, target `AddUnoIcuEmbeddedResource`). An app with no Khmer, Lao or Burmese content can drop those word-break dictionaries (about 860 KB) in a build task after that target: rewrite the ICU table of contents without them, items 16-byte aligned, and fail the build if a named item is missing. Keep CJK and Thai. Embed the result under a name ending in `icudt.dat` (how Uno finds it) and unit-test the rewrite.
+
 ---
 
 ## Playwright Testing Against Uno WASM
