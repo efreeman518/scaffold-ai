@@ -34,10 +34,17 @@ If that package is absent for an Android build, fix restore scope first. Do not 
 Expected platform files:
 
 - Android: `Platforms/Android/AndroidManifest.xml`, `Main.Android.cs` (`Uno.UI.Runtime.Android.NativeApplication`, whose `CreateHost()` builds the host with `UnoPlatformHostBuilder...UseAndroid()`), `MainActivity.Android.cs` (`Uno.UI.Runtime.Android.ApplicationActivity`), `Resources/`. Uno.Sdk sets the minimum Android API; keep `SupportedOSPlatformVersion` and the manifest's `minSdkVersion` equal to it.
-- iOS: `Platforms/iOS/Info.plist`, `Entitlements.plist`, `Main.iOS.cs`, `PrivacyInfo.xcprivacy`, launch images. Uno.Sdk sets the minimum iOS version. An app adopted from Uno 6 that keeps `ApplicationData` settings calls `ApplicationDataMigrator.MigrateSettings()` once before the first settings read, or iOS users lose them after the update. The move is one-way: an older build installed later, and native code reading `NSUserDefaults.StandardUserDefaults`, no longer see them (native readers use the `UnoApplicationData` suite). `MigrateSettings()` can throw after copying and before removing the legacy copy; call it again before sign-out clears auth keys, or a later run can bring the signed-out session back.
+- iOS: `Platforms/iOS/Info.plist`, `Entitlements.plist`, `Main.iOS.cs`, `PrivacyInfo.xcprivacy`, launch images. Uno.Sdk sets the minimum iOS version. An app adopted from Uno 6 that keeps `ApplicationData` settings calls `ApplicationDataMigrator.MigrateSettings()` once before the first settings read, or iOS users lose them after the update. The move is one-way: an older build installed later, and native code reading `NSUserDefaults.StandardUserDefaults`, no longer see them (native readers use the `UnoApplicationData` suite). A failed migration leaves the legacy copy, which the next launch imports again: sign-out removes auth keys from both the `UnoApplicationData` suite and `NSUserDefaults.StandardUserDefaults`.
 - WebAssembly: `Platforms/WebAssembly/WasmScripts/AppManifest.js`.
 
 Windows can keep an iOS compile gate when the .NET iOS workload is available, but iOS simulator/device UI testing requires macOS or a Mac build host.
+
+## Uno 7 API changes
+
+- `PrimaryLanguageOverride` switches resource lookup at once but `CultureInfo` only at the next app start: where formatting must switch in the same session, also set `CultureInfo.CurrentCulture`, `CurrentUICulture` and their `DefaultThread*` values (`CurrentCulture` is async-local).
+- `SkiaSharp.Views.Uno.WinUI` (`SKXamlCanvas`) fails at startup: on Skia targets derive from `SKCanvasElement`, which draws in layout units (drop `RasterizationScale` math; hit tests use the same units). A WinAppSDK head keeps `SKXamlCanvas` from `SkiaSharp.Views.WinUI`.
+- `TextBlock` has no `Background`: wrap it in a `Border`.
+- `PointerPointProperties.MouseWheelDelta` is not implemented on Android and iOS (Uno0001): give any wheel action a touch and keyboard path.
 
 ## WASM Debugging Ladder
 
@@ -187,6 +194,7 @@ Static hosting rules:
 - Content-hashed framework assets may use long-lived `public, immutable` caching.
 - `index.html`, generated bootstrap files, `package_*` configuration, manifests, and runtime configuration must revalidate or use `no-store`; never cache deployment-varying bootstrap configuration as immutable.
 - Uno 7 publishes `uno-config.js` at the site root, not in `package_<hash>/`, under an address that survives deploys: serve it with `Cache-Control: no-cache`. The bootstrapper rewrites it and deletes its `.br`/`.gz` siblings after the static-assets manifest is written, so `MapStaticAssets` answers it with an empty 200 and the app never starts. Serve that one file from disk ahead of the manifest endpoints, and cover it with a host contract test.
+- Uno.Wasm.Bootstrap 10.1+ calls `Bootstrap.ResourceLoader.require(...)`: string-patching the bootstrap on `require(` leaves the app on the splash. Do not patch it.
 - Parse `Accept-Encoding` tokens and quality values. Do not serve `br` or `gzip` when its `q=0`, and choose the highest supported acceptable encoding rather than substring matching the header.
 - When serving a `.br` or `.gz` variant, set `Content-Encoding` but preserve the original asset's content type.
 - Return 404 for a missing asset-looking path before SPA fallback. Fallback to `index.html` only for extensionless client routes. The same holds in an nginx image: a location for paths with an extension uses `try_files $uri =404`, only extensionless routes fall back to `/index.html`, and `index.html` is served with `Cache-Control: no-cache`.
@@ -197,14 +205,6 @@ Static hosting rules:
 - Every Uno 7.0 WASM app closes the accessibility-tree gaps in [../templates/uno-wasm-accessibility-template.md](../templates/uno-wasm-accessibility-template.md); load it with the WASM head.
 - Every Uno library built with Uno's default font sets Open Sans in a module initializer that runs when the app first touches the library. With `UnoDefaultFont=None`, set the app's body face again on each `AppDomain.AssemblyLoad`, or late-loaded libraries switch text to a face that is not shipped.
 - Keep image decoding on a same-origin worker; do not add `unsafe-eval` for test bridges (`JSImport`, not `InvokeJS`).
-
-### Uno 7 API changes
-
-- `PrimaryLanguageOverride` switches resource lookup at once but `CultureInfo` only at the next app start: where formatting must switch in the same session, also set `CultureInfo.CurrentCulture`, `CurrentUICulture` and their `DefaultThread*` values (`CurrentCulture` is async-local).
-- `SkiaSharp.Views.Uno.WinUI` (`SKXamlCanvas`) fails at startup: derive from Uno's `SKCanvasElement`, which draws in layout units, and drop `RasterizationScale`/canvas-size math.
-- `TextBlock` has no `Background` (wrap it in a `Border`); `Window.Activated` reports `WindowActivationState`.
-- `PointerPointProperties.MouseWheelDelta` is not implemented on Android and iOS (Uno0001).
-- Uno.Wasm.Bootstrap calls `Bootstrap.ResourceLoader.require(...)`: string-patching the bootstrap on `require(` leaves the app on the splash. Do not patch it.
 
 ### ICU data size (Skia WASM)
 
