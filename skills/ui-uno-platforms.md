@@ -194,7 +194,7 @@ Static hosting rules:
 
 ### Browser accessibility tree, font and CSP (Skia WASM)
 
-- Every Uno 7.0 WASM app closes the accessibility-tree gaps in [../templates/uno-wasm-test-bridge-template.md](../templates/uno-wasm-test-bridge-template.md) section Accessibility Tree (Uno 7.0); load it with the WASM head.
+- Every Uno 7.0 WASM app closes the accessibility-tree gaps in [../templates/uno-wasm-accessibility-template.md](../templates/uno-wasm-accessibility-template.md); load it with the WASM head.
 - Every Uno library built with Uno's default font sets Open Sans in a module initializer that runs when the app first touches the library. With `UnoDefaultFont=None`, set the app's body face again on each `AppDomain.AssemblyLoad`, or late-loaded libraries switch text to a face that is not shipped.
 - Keep image decoding on a same-origin worker; do not add `unsafe-eval` for test bridges (`JSImport`, not `InvokeJS`).
 
