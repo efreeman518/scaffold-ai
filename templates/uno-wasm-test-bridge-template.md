@@ -11,7 +11,7 @@
 
 ## When you need this
 
-Uno paints the whole WASM app into one `<canvas>`. Per-control elements exist only in the accessibility tree (`#uno-semantics-root`), which is off until a user presses "Enable accessibility" (tests set the `FeatureConfiguration.AutomationPeer.AutoEnableAccessibility` test switch or press it). By default `querySelectorAll("p")`, `getBoundingClientRect()` on text, and DOM/role selectors all return nothing.
+Uno paints the whole WASM app into one `<canvas>`. Per-control elements exist only in the accessibility tree (`#uno-semantics-root`), which is off until a user presses "Enable accessibility" (tests press it: [uno-wasm-accessibility-template.md](uno-wasm-accessibility-template.md), Tree tests). By default `querySelectorAll("p")`, `getBoundingClientRect()` on text, and DOM/role selectors all return nothing.
 
 Outside accessibility-tree tests, Skia tests must not use `getByText`, role selectors, labels, or body text for app text. Functional assertions must prefer app-owned bridge state such as `window.__AppTestState` / `globalThis.__{app}TestState`. If the bridge does not exist yet, limit proof to canvas paint: visible size, nonblank fingerprint/pixel hash, stable chrome click, and fingerprint delta. Pixel-only tests are smoke only; name specs/classes as smoke and do not claim CRUD, nested children, or persistence correctness. Full CRUD stays in DOM-capable UIs unless Uno exposes reliable bridge state for every asserted transition.
 
@@ -157,7 +157,7 @@ internal static partial class {Project}TestBridge
 #endif
 ```
 
-Wire `Initialize()` into the WASM startup path (before the shell renders) and call `Publish(...)` from the shell/navigation/auth view-models whenever the observed state changes. When sign-in is requested (`WantsAuth`), trigger the same development sign-in the user would, with `TestEmail`.
+Set `<AllowUnsafeBlocks>true</AllowUnsafeBlocks>` in the Uno head project (`[JSImport]` needs it). Wire `Initialize()` into the WASM startup path (before the shell renders) and call `Publish(...)` from the shell/navigation/auth view-models whenever the observed state changes. When sign-in is requested (`WantsAuth`), trigger the same development sign-in the user would, with `TestEmail`.
 
 > **MVUX state caveat (WASM).** Do not expose test-observed collections through MVUX state casts that work on desktop but throw under the WASM trimmer/runtime. Read from a browser-safe immutable surface (a plain snapshot or `IImmutableList`) when building the `Publish(...)` payload.
 
