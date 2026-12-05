@@ -41,7 +41,7 @@ Windows can keep an iOS compile gate when the .NET iOS workload is available, bu
 
 ## Uno 7 platform API changes
 
-- `SkiaSharp.Views.Uno.WinUI` fails at startup: on Skia targets derive from `SKCanvasElement` (layout units, for drawing and hit tests alike); a class library deriving from it lists `Skia` in `UnoFeatures`. A WinAppSDK head follows Uno's [Skia off on WinAppSDK](https://platform.uno/docs/articles/migrating-to-uno-7/packages.html#skia-uno-feature-off-on-windows-winappsdk) rule.
+- `SkiaSharp.Views.Uno.WinUI` fails at startup: on Skia targets derive from `SKCanvasElement` (layout units for drawing and hit tests); a class library deriving from it lists `Skia` in `UnoFeatures`. WinAppSDK heads: [Skia off on WinAppSDK](https://platform.uno/docs/articles/migrating-to-uno-7/packages.html#skia-uno-feature-off-on-windows-winappsdk).
 
 ## WASM Debugging Ladder
 
@@ -191,7 +191,7 @@ Static hosting rules:
 - Content-hashed framework assets may use long-lived `public, immutable` caching.
 - `index.html`, generated bootstrap files, `package_*` configuration, manifests, and runtime configuration must revalidate or use `no-store`; never cache deployment-varying bootstrap configuration as immutable.
 - Uno 7 publishes `uno-config.js` at the site root, not in `package_<hash>/`, under an address that survives deploys: serve it with `Cache-Control: no-cache`. The bootstrapper rewrites it and deletes its `.br`/`.gz` siblings after the static-assets manifest is written, so `MapStaticAssets` answers it with an empty 200 and the app never starts. Serve that one file from disk ahead of the manifest endpoints, and cover it with a host contract test.
-- Uno.Wasm.Bootstrap 10.1+ calls `Bootstrap.ResourceLoader.require(...)`: patching the bootstrap's `require(` strings hangs the splash. Never patch it.
+- Uno.Wasm.Bootstrap 10.1+ calls `Bootstrap.ResourceLoader.require(...)`: patching its `require(` strings hangs the splash.
 - Parse `Accept-Encoding` tokens and quality values. Do not serve `br` or `gzip` when its `q=0`, and choose the highest supported acceptable encoding rather than substring matching the header.
 - When serving a `.br` or `.gz` variant, set `Content-Encoding` but preserve the original asset's content type.
 - Return 404 for a missing asset-looking path before SPA fallback. Fallback to `index.html` only for extensionless client routes. The same holds in an nginx image: a location for paths with an extension uses `try_files $uri =404`, only extensionless routes fall back to `/index.html`, and `index.html` is served with `Cache-Control: no-cache`.
