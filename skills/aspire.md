@@ -515,6 +515,8 @@ The AppHost is a plain `Microsoft.NET.Sdk` executable that references the `Aspir
 ```
 
 - **Hosts are registered by path.** `builder.AddDotnetProject("{host}api", "../../{Host}.Api/{Host}.Api.csproj")` takes the host's `.csproj` path relative to the AppHost directory (path form: [../ai/placeholder-tokens.md](../ai/placeholder-tokens.md) derivation rule 7). There is no generic `AddDotnetProject<T>` and no generated `Projects.*` types. The fluent calls that follow (`WithReference`, `WithEnvironment`, `WaitFor`, `WaitForCompletion`, `WithReplicas`, `WithExternalHttpEndpoints`, `GetEndpoint`) apply to the returned builder.
+- **Turn MSBuild node reuse off in the AppHost.** `Environment.SetEnvironmentVariable("MSBUILDDISABLENODEREUSE", "1");` goes before `DistributedApplication.CreateBuilder(args)`. Aspire builds path-registered hosts at startup and, on Windows, waits for MSBuild's reusable nodes to exit (15 idle minutes), so services do not start in time. Remove it when Aspire no longer waits for them.
+- **MSBuild properties for a host go on its resource:** `.WithBuildEnvironment("SkipUnoWasmBuild", "true")`. Properties on the test or run command line do not reach the startup build.
 - **The Functions host uses the path overload:** `builder.AddAzureFunctionsProject("{host}functions", "../../{Host}.Functions/{Host}.Functions.csproj")`.
 - **Keep a `<ProjectReference ... ReferenceOutputAssembly="false" />` to every host the AppHost registers,** so a solution or test-project build builds the hosts before the AppHost. A shared library the AppHost code itself uses stays an ordinary `ProjectReference`.
 

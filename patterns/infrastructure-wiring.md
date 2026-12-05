@@ -100,6 +100,9 @@ Canonical tokens (see [../ai/placeholder-tokens.md](../ai/placeholder-tokens.md)
 Wire the lane's relational server with a secret password parameter (PostgreSQL on the default `NonAzure` lane, SQL Server on the `Azure` lane; persistent volume + fixed port in dev; non-persistent + random port under test so each run is clean), then Redis, then each host keyed by `connectionName`. **Give each pooled DbContext its own `WithReference(db, connectionName: ...)`** even when they map to one database - the runtime binds by connection name (`{Project}DbContextTrxn`, `{Project}DbContextQuery`, plus any extra contexts). Reference Redis as `Redis1`.
 
 ```csharp
+// Aspire's startup build waits for MSBuild's reusable nodes on Windows. Remove when it no longer does.
+Environment.SetEnvironmentVariable("MSBUILDDISABLENODEREUSE", "1");
+
 var builder = DistributedApplication.CreateBuilder(args);
 var isTesting = builder.Environment.EnvironmentName == "Testing";
 

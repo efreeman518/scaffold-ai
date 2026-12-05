@@ -189,7 +189,7 @@ When a third-party library (scheduler, queue, dashboard, job runner) uses EF-bac
    dotnet build src/UI/{Project}.Uno/{Project}.Uno.csproj -p:TargetFrameworkOverride={tfm}-browserwasm -p:EnableUnoWasm=true --no-restore -m:1
    ```
 
-Do not switch renderers, change launch ports, or rewrite app startup before ruling this out.
+Do not change launch ports or rewrite app startup before ruling this out.
 
 ---
 

@@ -23,7 +23,7 @@ Presentation models and UI services are app logic, not pure domain/application u
 
 ## Package Rule
 
-Do not add `Uno.Extensions.Reactive.Testing`. As of 2026-06-23, NuGet shows `Uno.Extensions.Reactive.Testing` behind the current 7.x `Uno.Extensions.Reactive` line:
+Do not add `Uno.Extensions.Reactive.Testing`. As of 2026-12-04, NuGet shows `Uno.Extensions.Reactive.Testing` behind the current `Uno.Extensions.Reactive` line:
 
 - `https://api.nuget.org/v3-flatcontainer/uno.extensions.reactive.testing/index.json`
 - `https://api.nuget.org/v3-flatcontainer/uno.extensions.reactive/index.json`
@@ -33,6 +33,10 @@ Use `SourceContext.GetOrCreate(model).AsCurrent()` from namespace `Uno.Extension
 ## Project Reference
 
 ```xml
+<PropertyGroup>
+  <!-- These tests exercise the MVUX models and never start an Uno host, so the Uno reference assemblies suffice. -->
+  <UnoDisableUNOB0025Validation>true</UnoDisableUNOB0025Validation>
+</PropertyGroup>
 <ItemGroup>
   <ProjectReference Include="..\..\src\UI\{Project}.Uno.Core\{Project}.Uno.Core.csproj" />
   <ProjectReference Include="..\..\src\UI\{Project}.Uno.Presentation\{Project}.Uno.Presentation.csproj" />

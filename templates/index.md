@@ -76,7 +76,8 @@ Scaffold Uno Platform (multi-target WASM + mobile + desktop), Blazor (Server or 
 | MVUX model (List + Page) | `uno-mvux-model-template.md` | `skills/ui-uno.md` (+ `ui-uno-mvux`) |
 | MVUX model unit tests | `test-templates-presentation.md` | `skills/testing.md` + `skills/ui-uno-mvux.md` |
 | XAML page (List + Entity) | `uno-xaml-page-template.md` | `skills/ui-uno.md` (+ `ui-uno-shell`/`ui-uno-navigation`) |
-| WASM canvas test bridge (Skia renderer only) | `uno-wasm-test-bridge-template.md` | `skills/ui-uno-platforms.md` + `skills/testing-quality.md` |
+| WASM canvas test bridge | `uno-wasm-test-bridge-template.md` | `skills/ui-uno-platforms.md` + `skills/testing-quality.md` |
+| WASM accessibility tree (Uno 7.0) | `uno-wasm-accessibility-template.md` | `skills/ui-uno-platforms.md` |
 
 ### Blazor
 

@@ -132,6 +132,8 @@ The real provider must be the **deployed** provider. Container-backed tiers run 
 
 Any assertion whose expected result crosses a time boundary uses an injected `TimeProvider` fixed to an explicit instant. This includes recurrence generation, expiry, retention, leases, retries, and scheduled-window queries. `TimeProvider.System` in such a test makes the boundary move between arrange and act and can change counts without a product defect.
 
+A test that compares a stored timestamp with its clock starts that clock on a whole second. PostgreSQL stores microseconds and .NET ticks are 100 ns, so an unrounded value fails equality on PostgreSQL only.
+
 ## Capability-Gated Test Tiers (the early decision drives the rest)
 
 The early Phase 2 capability pick - `scaffoldMode` plus the `include*UI` / `useAspire` host flags ([resource-implementation-schema.md](../ai/resource-implementation-schema.md) Question 2) - determines which tiers exist **at all**. An `api-only` / no-UI scaffold has none of the rows below: no project, no category, no env var, no setup-script branch, no VS Code task. Do not default these on; a tier appears only because a capability was selected early.
@@ -141,7 +143,7 @@ The early Phase 2 capability pick - `scaffoldMode` plus the `include*UI` / `useA
 | `api-only` / no UI | none of Test.UI / PlaywrightUI / WasmUI / Mobile | - | - |
 | UI model/presentation coverage exists | `Test.UI` / `UI` or `Presentation` (headless) | none | none |
 | `includeBlazorUI` / `includeReactUI` (+ comprehensive or `includePlaywrightUITests`) | `Test.PlaywrightUI` / `PlaywrightUI` (DOM) | none (generation-gated) | Playwright install |
-| `includeUnoUI`, Skia renderer (+ comprehensive or `includePlaywrightUITests`) | `Test.PlaywrightUI` / `WasmUI` (canvas bridge) | `{APP}_WASM_TESTS_ENABLED` (opt-out; default on) | Build WASM, Playwright install; tasks: Build WASM, Test: WASM |
+| `includeUnoUI` (+ comprehensive or `includePlaywrightUITests`) | `Test.PlaywrightUI` / `WasmUI` (canvas bridge) | `{APP}_WASM_TESTS_ENABLED` (opt-out; default on) | Build WASM, Playwright install; tasks: Build WASM, Test: WASM |
 | `includeUnoUI` (+ balanced or `includeMobileTests`) | `Test.Mobile` / `MobileUI` (Appium) | `{APP}_MOBILE_TESTS_ENABLED` (opt-IN; default off) | `tests/Test.Mobile/run-mobile-tests.ps1`; tasks: Test: Mobile |
 | `useAspire: true` (+ comprehensive or `includeAspireTests`) | `Test.Aspire` / `Aspire` (mesh) | `{APP}_RUN_ASPIRE_TESTS` (opt-out; default on) | AppHost start; task: Test: Aspire |
 
@@ -305,7 +307,7 @@ Category boundaries that matter:
 
 - **`UI` / `Presentation`** fast headless UI tier (`Test.UI`) for UI services, theme/catalog logic, presentation models, MVUX state/feed tests. Never tag these `Unit`, and never reference a Uno.Sdk app head.
 - **`Aspire`** is the mesh tier (`Test.Aspire`), distinct from **`Integration`** (component, `Test.Integration`). Never tag mesh tests `Integration` - that would boot the full graph on a `--filter TestCategory=Integration` run.
-- **`PlaywrightUI`** is DOM-based browser UI (MudBlazor/React/managed-DOM Uno). **`WasmUI`** is the Skia-canvas Uno bridge tier. **`MobileUI`** is Appium. None of these is `E2E` (`E2E` is WAF + Testcontainers database).
+- **`PlaywrightUI`** is DOM-based browser UI (MudBlazor/React). **`WasmUI`** is the Uno canvas bridge tier. **`MobileUI`** is Appium. None of these is `E2E` (`E2E` is WAF + Testcontainers database).
 - **`LiveAI`** marks model-backed smoke tests; `Test.Aspire` owns them, against Azure AI Foundry. Fast AI coverage (provider selection, contract, parse guard, no-write, write, no-op fallback) uses a fake `IChatClient` in `Test.Unit` / `Test.Endpoints` and carries no AI category. `AzureFoundry` is for Azure-specific selection/provisioning only, not a second copy of a provider-neutral contract. Classification and doctrine: [ai-integration.md](ai-integration.md) -> Provider Test Tiers.
 
 ```powershell

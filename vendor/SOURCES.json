@@ -1,10 +1,10 @@
 {
   "repository": "efreeman518/workstation",
-  "commit": "2cbcc355453a8575c2a5d88899a42b16960d6708",
+  "commit": "cff3190f5de91a2589bcb523bafd84bcf889587b",
   "files": {
     "vendor/engineering-criteria/SKILL.md": {
       "path": "ai-context-tooling/skills-deploy/skills/common/engineering-criteria/SKILL.md",
-      "sha256": "a2c32ee8b06e0a2f1ff7adb1549ea954bd7158b6d12ada0f2a9cb2c1f4344ea9"
+      "sha256": "829456d9ba2bf6d3da3e399003720f2a82cc5c7226bbf5c4aa971b9055e1c03e"
     },
     "vendor/engineering-criteria/data-access.md": {
       "path": "ai-context-tooling/skills-deploy/skills/common/engineering-criteria/data-access.md",
@@ -24,7 +24,7 @@
     },
     "vendor/engineering-criteria/scale.md": {
       "path": "ai-context-tooling/skills-deploy/skills/common/engineering-criteria/scale.md",
-      "sha256": "d6e5e5b4ac30a0a192901457f7fc515dcd75ba4980a2e9623a32af7369598cdb"
+      "sha256": "4b54a82c00bed7a338abd302b139d61c9f04552b2e1a638ca90a365fa45c01cb"
     },
     "vendor/engineering-criteria/security.md": {
       "path": "ai-context-tooling/skills-deploy/skills/common/engineering-criteria/security.md",
@@ -32,7 +32,7 @@
     },
     "vendor/engineering-criteria/tests.md": {
       "path": "ai-context-tooling/skills-deploy/skills/common/engineering-criteria/tests.md",
-      "sha256": "8728744af7f377c3be80ed4c0cbe52d25d6cebdff9b76e0dcf59775cea679efb"
+      "sha256": "75be0790c0afd6f9ffe1430ad0da68e89a452f3a59f0dba8affb64219a90e986"
     },
     "vendor/engineering-criteria/ui.md": {
       "path": "ai-context-tooling/skills-deploy/skills/common/engineering-criteria/ui.md",
@@ -40,7 +40,7 @@
     },
     "vendor/orchestrated-dev/SKILL.md": {
       "path": "ai-context-tooling/skills-portable/orchestrated-dev/SKILL.md",
-      "sha256": "1ea5d0da7725bd228b445f69b24a3872305da1b7d32dcd03c86edba3f29a22da"
+      "sha256": "d0344605ef2d8b04f9ebb524c45ebb89c55f609355707cd529e90db8c015894c"
     }
   }
 }

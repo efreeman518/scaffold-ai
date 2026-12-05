@@ -17,7 +17,7 @@ Companion files:
 
 Build one Uno target at a time. The project owns target selection through `TargetFrameworkOverride`; do not pass `-f`.
 
-When the Uno project defaults to a fast single target such as browserwasm, restore all enabled Uno targets before Android/iOS package builds. `TargetFrameworkOverride` on build is not enough if `project.assets.json` was last restored for browserwasm only; the Android package can miss `Uno.WinUI.Runtime.Skia.Android` and crash before app code runs.
+When the Uno project defaults to a fast single target such as browserwasm, restore all enabled Uno targets before Android/iOS package builds. `TargetFrameworkOverride` on build is not enough if `project.assets.json` was last restored for browserwasm only; the Android package can miss `Uno.WinUI.Runtime.Android` and crash before app code runs.
 
 Run the canonical enabled-target restore/build sweep in [execution-gates.md](../support/execution-gates.md) section 5c - Optional Hosts. That gate owns validation commands; this skill owns the platform hazards and diagnostic paths below.
 
@@ -26,15 +26,15 @@ Use serial builds (`-m:1`) for platform sweeps. Uno platform targets share `obj/
 Before diagnosing a platform runtime failure, inspect the restored asset graph:
 
 ```powershell
-Select-String -Path src/UI/{Project}.Uno/obj/project.assets.json -Pattern "Uno.WinUI.Runtime.Skia.Android"
+Select-String -Path src/UI/{Project}.Uno/obj/project.assets.json -Pattern "Uno.WinUI.Runtime.Android"
 ```
 
-If that package is absent for an Android Skia build, fix restore scope first. Do not switch to native renderer or rewrite platform startup code until a clean Skia template or reference app fails the same way.
+If that package is absent for an Android build, fix restore scope first. Do not rewrite platform startup code until a clean Uno template or reference app fails the same way.
 
 Expected platform files:
 
-- Android: `Platforms/Android/AndroidManifest.xml`, `Main.Android.cs`, `MainActivity.Android.cs`, `Resources/`.
-- iOS: `Platforms/iOS/Info.plist`, `Entitlements.plist`, `Main.iOS.cs`, `PrivacyInfo.xcprivacy`, launch images.
+- Android: `Platforms/Android/AndroidManifest.xml`, `Main.Android.cs` (`Uno.UI.Runtime.Android.NativeApplication`, whose `CreateHost()` builds the host with `UnoPlatformHostBuilder...UseAndroid()`), `MainActivity.Android.cs` (`Uno.UI.Runtime.Android.ApplicationActivity`), `Resources/`. Uno.Sdk sets the minimum Android API; keep `SupportedOSPlatformVersion` and the manifest's `minSdkVersion` equal to it.
+- iOS: `Platforms/iOS/Info.plist`, `Entitlements.plist`, `Main.iOS.cs`, `PrivacyInfo.xcprivacy`, launch images. Uno.Sdk sets the minimum iOS version. An app adopted from Uno 6 that keeps `ApplicationData` settings calls `ApplicationDataMigrator.MigrateSettings()` once before the first settings read, or iOS users lose them after the update. The move is one-way: an older build installed later, and native code reading `NSUserDefaults.StandardUserDefaults`, no longer see them (native readers use the `UnoApplicationData` suite).
 - WebAssembly: `Platforms/WebAssembly/WasmScripts/AppManifest.js`.
 
 Windows can keep an iOS compile gate when the .NET iOS workload is available, but iOS simulator/device UI testing requires macOS or a Mac build host.
@@ -151,7 +151,7 @@ src/UI/{Project}.Uno/bin/<configuration>/net{X}.0-browserwasm
 src/UI/{Project}.Uno/obj/<configuration>/net{X}.0-browserwasm
 ```
 
-Cleaning only `bin/` can leave stale WebCIL/runtime intermediates in `obj/`, which surfaces at runtime as the WASM mono-runtime / class-library mismatch - see [../support/troubleshooting.md](../support/troubleshooting.md) section WASM Runtime/Class Library Mismatch for the symptom string and full clean/restore/build fix. Suspect stale mixed WASM output first: clean both folders, then restore/build with `TargetFrameworkOverride`; do not switch renderers or rewrite startup code until this is ruled out.
+Cleaning only `bin/` can leave stale WebCIL/runtime intermediates in `obj/`, which surfaces at runtime as the WASM mono-runtime / class-library mismatch - see [../support/troubleshooting.md](../support/troubleshooting.md) section WASM Runtime/Class Library Mismatch for the symptom string and full clean/restore/build fix. Suspect stale mixed WASM output first: clean both folders, then restore/build with `TargetFrameworkOverride`; do not rewrite startup code until this is ruled out.
 
 After a test-owned clean rebuild succeeds, write a stamp file inside the fresh target output, for example `bin/Debug/net{X}.0-browserwasm/.{app}-wasm-test-build.stamp`. Freshness checks must require that stamp plus current source timestamps. This prevents Test Explorer from silently accepting an old developer build that happens to have `index.html`.
 
@@ -186,16 +186,27 @@ Static hosting rules:
 
 - Content-hashed framework assets may use long-lived `public, immutable` caching.
 - `index.html`, generated bootstrap files, `package_*` configuration, manifests, and runtime configuration must revalidate or use `no-store`; never cache deployment-varying bootstrap configuration as immutable.
+- Uno 7 publishes `uno-config.js` at the site root, not in `package_<hash>/`, under an address that survives deploys: serve it with `Cache-Control: no-cache`. The bootstrapper rewrites it and deletes its `.br`/`.gz` siblings after the static-assets manifest is written, so `MapStaticAssets` answers it with an empty 200 and the app never starts. Serve that one file from disk ahead of the manifest endpoints, and cover it with a host contract test.
 - Parse `Accept-Encoding` tokens and quality values. Do not serve `br` or `gzip` when its `q=0`, and choose the highest supported acceptable encoding rather than substring matching the header.
 - When serving a `.br` or `.gz` variant, set `Content-Encoding` but preserve the original asset's content type.
 - Return 404 for a missing asset-looking path before SPA fallback. Fallback to `index.html` only for extensionless client routes. The same holds in an nginx image: a location for paths with an extension uses `try_files $uri =404`, only extensionless routes fall back to `/index.html`, and `index.html` is served with `Cache-Control: no-cache`.
 - Add host contract tests for cache classification, encoding quality, MIME preservation, asset 404 behavior, path separators/case, and survival of host-owned files in the final staged publish directory.
 
+### Browser accessibility tree, font and CSP (Skia WASM)
+
+- Every Uno 7.0 WASM app closes the accessibility-tree gaps in [../templates/uno-wasm-accessibility-template.md](../templates/uno-wasm-accessibility-template.md); load it with the WASM head.
+- Every Uno library built with Uno's default font sets Open Sans in a module initializer that runs when the app first touches the library. With `UnoDefaultFont=None`, set the app's body face again on each `AppDomain.AssemblyLoad`, or late-loaded libraries switch text to a face that is not shipped.
+- Keep image decoding on a same-origin worker; do not add `unsafe-eval` for test bridges (`JSImport`, not `InvokeJS`).
+
+### ICU data size (Skia WASM)
+
+Uno's text layout embeds a 5.5 MB ICU data file (`Uno.icu-wasm`, target `AddUnoIcuEmbeddedResource`). Only where a recorded decision on supported languages excludes Khmer, Lao and Burmese (user input included), drop those word-break dictionaries (about 860 KB) in a build task after that target: rewrite the ICU table of contents without them, items 16-byte aligned, and fail the build if a named item is missing. Keep CJK and Thai. Embed the result under a name ending in `icudt.dat` (how Uno finds it); unit-test the rewrite.
+
 ---
 
 ## Playwright Testing Against Uno WASM
 
-The Playwright-against-WASM test strategy - boot-once-per-describe, renderer detection (managed-DOM vs Skia canvas), coordinate-click for the managed-DOM renderer, the Skia canvas test bridge, browser diagnostics, and the slow-router timeout rule - is canonical in [testing-quality.md](testing-quality.md) section Hosted Browser UI (Test.PlaywrightUI). Use the `{APP}_WASM_BASE_URL` env var (the `{APP}_WASM_*` family) for standalone runs.
+The Playwright-against-WASM test strategy - boot-once-per-describe, the canvas test bridge, browser diagnostics, and the slow-router timeout rule - is canonical in [testing-quality.md](testing-quality.md) section Hosted Browser UI (Test.PlaywrightUI). Use the `{APP}_WASM_BASE_URL` env var (the `{APP}_WASM_*` family) for standalone runs.
 
 Platform-build specifics that affect those tests (clean `bin`+`obj`, stale-asset rebuild, targeted-build command) live in this file's Build sections above.
 
@@ -259,7 +270,7 @@ powershell -NoProfile -File tests/Test.Mobile/run-mobile-tests.ps1 -SkipBuild -F
 
 Uno renders to a Skia canvas, not native widgets, so the accessibility tree Appium sees is narrow and specific. These rules are load-bearing - guessing wastes whole emulator runs:
 
-- **Target by `AutomationProperties.Name` via `MobileBy.AccessibilityId`.** On Android, Name surfaces as `content-desc`; AutomationId does **not** surface as `resource-id`. Add `AutomationProperties.Name` to every control test drives (text boxes, buttons, list rows). Bind a row Name to title (`AutomationProperties.Name="{Binding Title}"`) so rows are addressable. Keep AutomationId too - WASM Playwright keys on it, so one annotation pass serves both.
+- **Target by `AutomationProperties.Name` via `MobileBy.AccessibilityId`.** On Android, Name surfaces as `content-desc`; AutomationId does **not** surface as `resource-id`. Add `AutomationProperties.Name` to every control test drives (text boxes, buttons, list rows). Bind a row Name to title (`AutomationProperties.Name="{Binding Title}"`) so rows are addressable. The WASM accessibility tree exposes the same Name.
 - **Avoid broad XPath except fallback probing.** Prefer exact `MobileBy.AccessibilityId(value)` lookups. If diagnostics show no accessibility id is exposed, use a bounded fallback probe against `content-desc` or `text`, then capture page source before changing selectors.
 - **`ComboBox` renders as `android.widget.Spinner`; its dropdown options are not reliably exposed to uiautomator2.** Treat priority/status/category selection as **best-effort** (try, short timeout, dismiss-and-continue on miss) - never a hard assertion that can fail the whole lifecycle. Assert CRUD on title, description, checklist, comment, and list presence instead.
 - **Scroll off-screen controls with a bounded content-area swipe - never `UiScrollable`/a top-edge swipe.** Form sections below the fold (checklist, comments) are absent from the tree until scrolled, but `UiScrollable.scrollIntoView` (and any swipe that starts near the top of the screen) is read by Android as "pull down the notification shade," which then covers the app and makes every subsequent find time out. Instead drive `mobile: swipeGesture` over an explicit rectangle kept well below the status bar (e.g. top at 35% of height) and re-check between swipes.
@@ -444,6 +455,10 @@ Uno.Resizetizer requires asset filenames to be **lowercase**, containing only al
 
 **`Assets\**\*.svg` files are build inputs, never runtime references.** Resizetizer treats every SVG under `Assets` as an `UnoImage` and rasterizes it to `name.png` plus scale variants; the raw `.svg` is not published. On WASM, `ms-appx:///Assets/name.svg` falls through to the SPA rewrite (observed: `200, text/html`) and `SvgImageSource` renders blank with no binding error and no console warning. Runtime XAML references the generated `.png` by base name (Uno picks the scale variant; the same pipeline feeds Android/iOS, so the `.png` reference is portable). A `<Content Include="Assets\x.svg">` with `CopyToOutputDirectory` does **not** fix this - it copies into build output, with no effect on the WASM bundle or `ms-appx` resolution.
 
+Set the `UnoSplashScreen` background with `BackgroundColor` (SDK property `UnoSplashScreenBackgroundColor`); `UnoIcon` and `UnoImage` keep `Color`.
+
+**MVUX mock generator:** a Debug build can fail with CS8714 in the generated feed mocks for nullable value-type states. Set `<UnoDisableHotTesting>true</UnoDisableHotTesting>` in the app head while no code uses the mocks, and remove it when a Debug build is clean without it.
+
 ### UnoSplashScreen WASM Build Failure
 
 **Symptom:** Adding `<UnoSplashScreen Include="Assets\splashscreen.svg" />` causes `GenerateWasmSplashAssets` to fail silently on WASM. Even without `UnoSplashScreen`, ShellTask may crash with `DirectoryNotFoundException` on clean builds.
@@ -470,7 +485,7 @@ Uno.Resizetizer requires asset filenames to be **lowercase**, containing only al
 
 ### ExtendedSplashScreen vs UnoSplashScreen
 
-- `UnoSplashScreen` = native splash (Android/iOS) generated by Resizetizer. Currently broken on WASM (see UnoSplashScreen WASM Build Failure above).
+- `UnoSplashScreen` = native splash (Android/iOS) generated by Resizetizer. On WASM it needs the workaround in UnoSplashScreen WASM Build Failure above.
 - `ExtendedSplashScreen` = Uno Toolkit XAML control in `ShellControl.xaml` for the in-app loading screen. This is the recommended WASM splash approach.
 - The "Didn't find UnoSplashScreen" warning from Resizetizer is **harmless** - it just means no native splash is configured.
 

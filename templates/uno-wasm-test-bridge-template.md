@@ -1,9 +1,9 @@
-# Test Template - Uno WASM Canvas Test Bridge (Phase 5c/5d, Skia-canvas only)
+# Test Template - Uno WASM Canvas Test Bridge (Phase 5c/5d)
 
 | | |
 |---|---|
 | **Generates** | `src/UI/{Project}.Uno/Testing/{Project}TestBridge.cs`, `tests/Test.PlaywrightUI/Uno/WasmAppHost.cs`, `WasmTestHarness.cs`, `WasmTestSettings.cs`, `AssemblyInfo.cs`, `tests/Test.PlaywrightUI/Uno/{Entity}CanvasTests.cs` (or `.ts` for Node Playwright) |
-| **Requires** | An Uno WASM target that renders through the **Skia canvas** renderer (single `<canvas>`, no per-control DOM), a Gateway in `Scaffold` auth mode, an Aspire AppHost when the app needs API/resources, [testing-quality.md](../skills/testing-quality.md) (Hosted Browser UI) |
+| **Requires** | An Uno WASM target, a Gateway in `Scaffold` auth mode, an Aspire AppHost when the app needs API/resources, [testing-quality.md](../skills/testing-quality.md) (Hosted Browser UI) |
 | **Phase** | Bridge added with the Uno host (5c); canvas tests authored in 5d |
 | **Protocol** | Tests-after. The bridge is a browser-only diagnostic surface, never a production code path. |
 
@@ -11,18 +11,15 @@
 
 ## When you need this
 
-Uno renders WASM two ways:
+Uno paints the whole WASM app into one `<canvas>`. Per-control elements exist only in the accessibility tree (`#uno-semantics-root`), which is off until a user presses "Enable accessibility" (tests press it: [uno-wasm-accessibility-template.md](uno-wasm-accessibility-template.md), Tree tests). By default `querySelectorAll("p")`, `getBoundingClientRect()` on text, and DOM/role selectors all return nothing.
 
-- **Managed/native DOM renderer** - each control maps to a DOM element carrying `xamltype` / `xamlautomationid`. The coordinate-click + `querySelectorAll` strategy in [../skills/ui-uno-platforms.md](../skills/ui-uno-platforms.md) (Playwright Testing Against Uno WASM) works here.
-- **Skia canvas renderer** - the whole app paints into one `<canvas>`. There are **no per-control DOM nodes**. `querySelectorAll("p")`, `getBoundingClientRect()` on text, and DOM/role selectors all return nothing. Coordinate-clicking by scanning DOM text is impossible.
+Outside accessibility-tree tests, Skia tests must not use `getByText`, role selectors, labels, or body text for app text. Functional assertions must prefer app-owned bridge state such as `window.__AppTestState` / `globalThis.__{app}TestState`. If the bridge does not exist yet, limit proof to canvas paint: visible size, nonblank fingerprint/pixel hash, stable chrome click, and fingerprint delta. Pixel-only tests are smoke only; name specs/classes as smoke and do not claim CRUD, nested children, or persistence correctness. Full CRUD stays in DOM-capable UIs unless Uno exposes reliable bridge state for every asserted transition.
 
-Skia tests must not use `getByText`, role selectors, labels, or body text for app text. Functional assertions must prefer app-owned bridge state such as `window.__AppTestState` / `globalThis.__{app}TestState`. If the bridge does not exist yet, limit proof to canvas paint: visible size, nonblank fingerprint/pixel hash, stable chrome click, and fingerprint delta. Pixel-only tests are smoke only; name specs/classes as smoke and do not claim CRUD, nested children, or persistence correctness. Full CRUD stays in DOM-capable UIs unless Uno exposes reliable bridge state for every asserted transition.
+DOM selectors are not "flaky" here - they are structurally absent. Use the bridge below: the app publishes its own state to `globalThis`, and Playwright waits on **state**, not DOM.
 
-If the app paints to a Skia canvas, DOM selectors are not "flaky" - they are structurally absent. Use the bridge below: the app publishes its own state to `globalThis`, and Playwright waits on **state**, not DOM.
+Hard rule, outside tests of the accessibility tree ([uno-wasm-accessibility-template.md](uno-wasm-accessibility-template.md)): a Skia-canvas Uno WASM test that uses `getByText`, role selectors, labels, or DOM text assertions is wrong. The browser DOM cannot expose text painted inside the canvas.
 
-Hard rule: a Skia-canvas Uno WASM test that uses `getByText`, role selectors, labels, or DOM text assertions is wrong. The browser DOM cannot expose text painted inside the canvas.
-
-Detect the renderer once: open the WASM app, run `document.querySelectorAll('[xamltype]').length` in the console. `0` with a single `<canvas>` present means Skia - use the bridge. Also assert at least one rendered canvas larger than 100x100; that proves the app painted something even though text is not in the DOM.
+Assert at least one rendered canvas larger than 100x100 with a frame that is not blank (pixels differ from the background); together they prove the app painted something even though text is not in the DOM.
 
 Name pixel-only specs/classes as smoke. They must not use CRUD, regression, workflow, or persistence wording unless bridge state proves each asserted transition.
 
@@ -38,7 +35,7 @@ globalThis.__{app}TestState = {
   hasToken: true,             // token/session present after test auth
   onboardingComplete: true,   // normalized boolean for common assertions
   status: "ready",            // "starting" | "authenticating" | "ready" | "error"
-  error: null,                // { type, message } only when startup fails
+  error: null,                // "Type: message" string only when startup fails
   auth: "authenticated",     // "anonymous" | "authenticating" | "authenticated"
   onboarding: "complete",    // "fresh" | "in-progress" | "complete"
   adsVisible: false,         // any flag the test asserts on
@@ -74,12 +71,14 @@ Rules:
 
 ### File: `src/UI/{Project}.Uno/Testing/{Project}TestBridge.cs`
 
-> **Single-project caveat.** Do not use a `.wasm.cs` suffix for this file. Under `UnoSingleProject=true` the `.wasm.cs` platform-suffix convention is **not** auto-included in compilation, so the bridge type silently goes missing from the WASM build. Use a plain `{Project}TestBridge.cs` and gate the contents with `#if __WASM__` (as below) - the guard, not the filename, is what keeps the bridge out of Android/iOS/desktop builds.
+> **Browser-only file.** Uno.Sdk compiles `*.wasm.cs` and `*.browserwasm.cs` only for `browserwasm`; a plain `{Project}TestBridge.cs` gated with `#if __WASM__` (as below) does the same. Either keeps the bridge out of Android/iOS/desktop builds.
 
 ```csharp
 #if __WASM__
+using System.Runtime.InteropServices.JavaScript;
+using System.Runtime.Versioning;
 using System.Text.Json;
-using Uno.Foundation; // WebAssemblyRuntime.InvokeJS
+using System.Text.Json.Serialization;
 
 namespace {Project}.Uno.Testing;
 
@@ -90,14 +89,21 @@ namespace {Project}.Uno.Testing;
 /// Default-off: nothing is published unless the app is launched with ?{app}TestMode=true.
 /// Never compiled into Android/iOS/desktop builds (#if __WASM__).
 /// </summary>
-internal static class {Project}TestBridge
+[SupportedOSPlatform("browser")]
+internal static partial class {Project}TestBridge
 {
+    // Source-generated interop: InvokeJS evaluates strings and needs 'unsafe-eval', which the app's CSP refuses.
+    // [JSImport] needs <AllowUnsafeBlocks>true</AllowUnsafeBlocks> in the app project.
+    [JSImport("globalThis.JSON.parse")]
+    private static partial JSObject ParseJson(string json);
+
     private static bool _enabled;
 
     /// <summary>Call once at app startup, before the shell renders.</summary>
     public static void Initialize()
     {
-        var query = WebAssemblyRuntime.InvokeJS("globalThis.location.search");
+        using var location = JSHost.GlobalThis.GetPropertyAsJSObject("location");
+        var query = location?.GetPropertyAsString("search") ?? string.Empty;
         var args = System.Web.HttpUtility.ParseQueryString(query);
         _enabled = string.Equals(args["{app}TestMode"], "true", StringComparison.OrdinalIgnoreCase);
         if (!_enabled) return; // production: bridge is inert
@@ -131,27 +137,27 @@ internal static class {Project}TestBridge
     {
         if (!_enabled) return;
 
-        var snapshot = JsonSerializer.Serialize(new
-        {
-            testMode = true,
-            page,
-            section,
-            hasToken = auth == "authenticated",
-            onboardingComplete = onboarding == "complete",
-            status,
-            error,
-            auth,
-            onboarding,
-            adsVisible,
-            ready
-        });
-        WebAssemblyRuntime.InvokeJS($"globalThis.__{app}TestState = {snapshot};");
+        // Source-generated metadata: reflection serialization fails in a trimmed WASM publish.
+        var snapshot = JsonSerializer.Serialize(
+            new BridgeState(true, page, section, auth == "authenticated", onboarding == "complete",
+                status, error, auth, onboarding, adsVisible, ready),
+            BridgeJsonContext.Default.BridgeState);
+        using var state = ParseJson(snapshot);
+        JSHost.GlobalThis.SetProperty("__{app}TestState", state);
     }
 }
+
+internal sealed record BridgeState(
+    bool TestMode, string Page, string Section, bool HasToken, bool OnboardingComplete,
+    string Status, string? Error, string Auth, string Onboarding, bool AdsVisible, bool Ready);
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(BridgeState))]
+internal sealed partial class BridgeJsonContext : JsonSerializerContext;
 #endif
 ```
 
-Wire `Initialize()` into the WASM startup path (before the shell renders) and call `Publish(...)` from the shell/navigation/auth view-models whenever the observed state changes. When sign-in is requested (`WantsAuth`), trigger the same development sign-in the user would, with `TestEmail`.
+Set `<AllowUnsafeBlocks>true</AllowUnsafeBlocks>` in the Uno head project (`[JSImport]` needs it). Wire `Initialize()` into the WASM startup path (before the shell renders) and call `Publish(...)` from the shell/navigation/auth view-models whenever the observed state changes. When sign-in is requested (`WantsAuth`), trigger the same development sign-in the user would, with `TestEmail`.
 
 > **MVUX state caveat (WASM).** Do not expose test-observed collections through MVUX state casts that work on desktop but throw under the WASM trimmer/runtime. Read from a browser-safe immutable surface (a plain snapshot or `IImmutableList`) when building the `Publish(...)` payload.
 
@@ -235,7 +241,7 @@ Node/TypeScript runner rules:
 ```csharp
 /// <summary>
 /// Skia-canvas WASM smoke for {Entity}. Tier: Test.PlaywrightUI (browser) - waits on the
-/// globalThis.__{app}TestState bridge because the Skia renderer exposes no per-control DOM.
+/// globalThis.__{app}TestState bridge because the canvas exposes no per-control DOM unless the accessibility tree is on.
 /// The shared WasmAppHost fixture starts Aspire, restores/builds browserwasm, and resolves
 /// dynamic endpoints. The test asserts on published state and saves a screenshot artifact.
 /// Manual run (Docker must be running; local stack script is optional):
@@ -280,7 +286,7 @@ public class {Entity}CanvasTests
 }
 ```
 
-For Node/TS Playwright, the same shape applies: `await page.waitForFunction(() => globalThis.__{app}TestState?.status === "ready", { timeout: remainingStartupMilliseconds })`, then read fields off the returned handle. The fixture owns one startup deadline across restore, build, AppHost, readiness, and browser launch; per-step caps may be shorter but cannot reset it ([../skills/testing-quality.md](../skills/testing-quality.md)).
+For Node/TS Playwright, the same shape applies: `await page.waitForFunction(() => (globalThis as any).__{app}TestState?.status === "ready" ? (globalThis as any).__{app}TestState : undefined, undefined, { timeout: remainingStartupMilliseconds })` (argument second, options third), then read fields with `handle.jsonValue()`. The fixture owns one startup deadline across restore, build, AppHost, readiness, and browser launch; per-step caps may be shorter but cannot reset it ([../skills/testing-quality.md](../skills/testing-quality.md)).
 
 ## Verification
 
