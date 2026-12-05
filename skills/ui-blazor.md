@@ -374,6 +374,10 @@ The MudBlazor analyzer emits `MUD0002 Illegal Attribute` warnings for several of
 
 **API drift on `ShowMessageBoxAsync`.** Some MudBlazor releases ship without the `ShowMessageBoxAsync` extension; the `ConfirmDialog.razor` fallback and caller pattern live in [ui-blazor-forms.md](ui-blazor-forms.md) section MudBlazor `ShowMessageBoxAsync` Fallback. Decide once per scaffold (`ShowMessageBoxAsync` vs `ConfirmDialog`) and use it everywhere; pinning MudBlazor to a known-good range in `Directory.Packages.props` is the alternative.
 
+**Shared state from a layout.** Publish an object that pages read through a scoped `CascadingValueSource<T>` and call `NotifyChangedAsync` only when it changes. `<CascadingValue Value="@_object">` around `@Body` sets every page's parameters on each layout render. If the layout renders for a global busy indicator, a page that loads data in `OnParametersSetAsync` calls the API, which renders the layout again, without end.
+
+**`MudTooltip` opens only on `:focus-visible`.** A browser test reaches it with Tab, not a script focus after a mouse click. A bUnit test sets up `mudElementRef.isFocusVisible` to return true.
+
 ## Auth
 
 **`Scaffold` mode needs no client sign-in.** The Gateway and API authenticate every request as the fixed principal ([../patterns/api-host-wiring.md](../patterns/api-host-wiring.md) section Conditional Auth Configuration), so the first vertical slice calls them without a token. The sections below apply under `Entra`.

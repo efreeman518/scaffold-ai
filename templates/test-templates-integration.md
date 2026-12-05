@@ -29,6 +29,10 @@ Each store the app uses gets a **standalone Testcontainer fixture** under `tests
 
 > **Cleanup is owned by `DisposeAsync` + the Testcontainers reaper - never hand-sweep Docker.** Each fixture's `DisposeAsync` removes its own container; the Resource Reaper (Ryuk) removes only containers with this run's `org.testcontainers.session-id` label after a crash. A `docker rm`/`docker container prune` sweep also deletes other projects', sessions', and intentional persistent containers.
 
+> **No test containers from shell scripts.** A script that starts one with `docker run -d` and removes it in an exit trap leaves the container and its volume running when the script is killed, and `--rm` acts only once the container stops. Start test containers through Testcontainers.
+
+> **Unique test data uses a full GUID** (`Guid.NewGuid():N`) for emails, codes and other uniquely indexed values. Eight hex digits collide in a shared test database.
+
 ---
 
 ### File: `tests/Test.Support/Hosting/TestDatabaseContainer.cs`

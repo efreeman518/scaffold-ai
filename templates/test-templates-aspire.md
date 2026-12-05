@@ -448,7 +448,7 @@ RabbitMQ replay and malformed-body handling are proven in the component tier (`R
 
 > **Azure arm:** add `Aspire.Hosting.Azure.Storage`, `Azure.Data.Tables`, `Azure.Messaging.ServiceBus`, and the `Infrastructure.Storage` reference.
 
-> **`SkipUnoWasmBuild=true` on the AppHost reference.** When the AppHost registers a Uno WASM wrapper host (`{Project}.Uno.WasmHost`), referencing AppHost transitively drags in the Uno WASM build - minutes of `wasm-tools` work that a mesh test never needs. Pass `AdditionalProperties="SkipUnoWasmBuild=true"` on **every** test project that references AppHost (`Test.Aspire`, the C# `Test.PlaywrightUI` host) so they compile fast without forcing the browser-asset build. Omit it only when the scaffold has no Uno UI. The full-solution build still produces the WASM assets - this flag scopes out the cost for AppHost-referencing *test* projects, not the solution.
+> **`SkipUnoWasmBuild=true` on the AppHost reference.** When the AppHost registers a Uno WASM wrapper host (`{Project}.Uno.WasmHost`), referencing AppHost transitively drags in the Uno WASM build - minutes of `wasm-tools` work that a mesh test never needs. Pass `AdditionalProperties="SkipUnoWasmBuild=true"` on **every** test project that references AppHost (`Test.Aspire`, the C# `Test.PlaywrightUI` host) so they compile fast without forcing the browser-asset build. Omit it only when the scaffold has no Uno UI. The full-solution build still produces the WASM assets - this flag scopes out the cost for AppHost-referencing *test* projects, not the solution. Aspire also builds the wrapper host when the AppHost starts, and that build does not see the flag: under `isTesting`, the AppHost adds `.WithBuildEnvironment("SkipUnoWasmBuild", "true")` to the wrapper host.
 
 ---
 

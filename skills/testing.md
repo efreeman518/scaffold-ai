@@ -132,6 +132,8 @@ The real provider must be the **deployed** provider. Container-backed tiers run 
 
 Any assertion whose expected result crosses a time boundary uses an injected `TimeProvider` fixed to an explicit instant. This includes recurrence generation, expiry, retention, leases, retries, and scheduled-window queries. `TimeProvider.System` in such a test makes the boundary move between arrange and act and can change counts without a product defect.
 
+A test that compares a stored timestamp with its clock starts that clock on a whole second. PostgreSQL stores microseconds and .NET ticks are 100 ns, so an unrounded value fails equality on PostgreSQL only.
+
 ## Capability-Gated Test Tiers (the early decision drives the rest)
 
 The early Phase 2 capability pick - `scaffoldMode` plus the `include*UI` / `useAspire` host flags ([resource-implementation-schema.md](../ai/resource-implementation-schema.md) Question 2) - determines which tiers exist **at all**. An `api-only` / no-UI scaffold has none of the rows below: no project, no category, no env var, no setup-script branch, no VS Code task. Do not default these on; a tier appears only because a capability was selected early.
