@@ -34,15 +34,14 @@ If that package is absent for an Android build, fix restore scope first. Do not 
 Expected platform files:
 
 - Android: `Platforms/Android/AndroidManifest.xml`, `Main.Android.cs` (`Uno.UI.Runtime.Android.NativeApplication`, whose `CreateHost()` builds the host with `UnoPlatformHostBuilder...UseAndroid()`), `MainActivity.Android.cs` (`Uno.UI.Runtime.Android.ApplicationActivity`), `Resources/`. Uno.Sdk sets the minimum Android API; keep `SupportedOSPlatformVersion` and the manifest's `minSdkVersion` equal to it.
-- iOS: `Platforms/iOS/Info.plist`, `Entitlements.plist`, `Main.iOS.cs`, `PrivacyInfo.xcprivacy`, launch images. Uno.Sdk sets the minimum iOS version. An app adopted from Uno 6 that keeps `ApplicationData` settings calls `ApplicationDataMigrator.MigrateSettings()` on every launch before the first settings read, catching its `IOException`, or iOS users lose them after the update. The move is one-way: an older build installed later, and native code reading `NSUserDefaults.StandardUserDefaults`, no longer see them (native readers use the `UnoApplicationData` suite). A failed migration's legacy copy is reimported next launch, so sign-out deletes auth keys from `NSUserDefaults.StandardUserDefaults` too and succeeds only once both are saved.
+- iOS: `Platforms/iOS/Info.plist`, `Entitlements.plist`, `Main.iOS.cs`, `PrivacyInfo.xcprivacy`, launch images. Uno.Sdk sets the minimum iOS version. An app adopted from Uno 6 that keeps `ApplicationData` settings calls `ApplicationDataMigrator.MigrateSettings()` on every launch before the first settings read, catching its `IOException`, or iOS users lose them after the update. The move is one-way: an older build installed later, and native code reading `NSUserDefaults.StandardUserDefaults`, no longer see them (native readers use the `UnoApplicationData` suite). Legacy keys can survive migration (a failure, or a removal Uno could not save) and are reimported, so sign-out deletes auth keys from `NSUserDefaults.StandardUserDefaults` too and succeeds only once both are saved.
 - WebAssembly: `Platforms/WebAssembly/WasmScripts/AppManifest.js`.
 
 Windows can keep an iOS compile gate when the .NET iOS workload is available, but iOS simulator/device UI testing requires macOS or a Mac build host.
 
 ## Uno 7 platform API changes
 
-- `SkiaSharp.Views.Uno.WinUI` fails at startup: on Skia targets derive from `SKCanvasElement` (layout units, for drawing and hit tests alike). A class library deriving from it lists `Skia` in `UnoFeatures`; a WinAppSDK head keeps `SKXamlCanvas` from `SkiaSharp.Views.WinUI`, with the `SKCanvasElement` subclass excluded from that build (or `UnoEnableSkiaOnWinAppSdk=true`).
-- `MouseWheelDelta` is unimplemented on Android and iOS: give wheel actions a touch and keyboard path.
+- `SkiaSharp.Views.Uno.WinUI` fails at startup: on Skia targets derive from `SKCanvasElement` (layout units, for drawing and hit tests alike); a class library deriving from it lists `Skia` in `UnoFeatures`. A WinAppSDK head follows Uno's [Skia on WinAppSDK](https://platform.uno/docs/articles/migrating-to-uno-7/packages.html) rule.
 
 ## WASM Debugging Ladder
 

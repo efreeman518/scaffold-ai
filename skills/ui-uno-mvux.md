@@ -342,6 +342,7 @@ private static void RegisterRoutes(IViewRegistry views, IRouteRegistry routes)
 
 ### XAML Pitfalls
 
+- **`MouseWheelDelta`** is unimplemented on Android and iOS: give wheel actions a touch and keyboard path.
 - **`TextBlock` has no `Background`**: wrap it in a `Border`.
 - **`PrimaryLanguageOverride`** changes `CultureInfo` only at the next start: to switch formatting now, also set `CultureInfo.CurrentCulture`, `CurrentUICulture` and their `DefaultThread*` values.
 - **`TreeViewItemTemplateSelector`** does not exist. Use `<DataTemplate>` directly inside `<TreeView.ItemTemplate>`.
