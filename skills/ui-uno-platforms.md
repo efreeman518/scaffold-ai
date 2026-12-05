@@ -186,6 +186,7 @@ Static hosting rules:
 
 - Content-hashed framework assets may use long-lived `public, immutable` caching.
 - `index.html`, generated bootstrap files, `package_*` configuration, manifests, and runtime configuration must revalidate or use `no-store`; never cache deployment-varying bootstrap configuration as immutable.
+- Uno 7 publishes `uno-config.js` at the site root, not in `package_<hash>/`, under an address that survives deploys: serve it with `Cache-Control: no-cache`. The bootstrapper rewrites it and deletes its `.br`/`.gz` siblings after the static-assets manifest is written, so `MapStaticAssets` answers it with an empty 200 and the app never starts. Serve that one file from disk ahead of the manifest endpoints, and cover it with a host contract test.
 - Parse `Accept-Encoding` tokens and quality values. Do not serve `br` or `gzip` when its `q=0`, and choose the highest supported acceptable encoding rather than substring matching the header.
 - When serving a `.br` or `.gz` variant, set `Content-Encoding` but preserve the original asset's content type.
 - Return 404 for a missing asset-looking path before SPA fallback. Fallback to `index.html` only for extensionless client routes. The same holds in an nginx image: a location for paths with an extension uses `try_files $uri =404`, only extensionless routes fall back to `/index.html`, and `index.html` is served with `Cache-Control: no-cache`.
@@ -443,6 +444,10 @@ Uno.Resizetizer requires asset filenames to be **lowercase**, containing only al
 **Resizetizer generates Android icon/splash resources but wires up neither.** `UnoIcon`/`UnoSplashScreen` emit `mipmap-anydpi-v26` icons and the `drawable/uno_splash_image` layer-list without touching `AndroidManifest.xml` or any theme - unwired, the app silently ships the default launcher icon and a blank pre-first-frame window. Wire `android:icon`/`android:roundIcon` on `<application>` (the Android splash API then inherits the icon) and `android:windowBackground` on the app theme.
 
 **`Assets\**\*.svg` files are build inputs, never runtime references.** Resizetizer treats every SVG under `Assets` as an `UnoImage` and rasterizes it to `name.png` plus scale variants; the raw `.svg` is not published. On WASM, `ms-appx:///Assets/name.svg` falls through to the SPA rewrite (observed: `200, text/html`) and `SvgImageSource` renders blank with no binding error and no console warning. Runtime XAML references the generated `.png` by base name (Uno picks the scale variant; the same pipeline feeds Android/iOS, so the `.png` reference is portable). A `<Content Include="Assets\x.svg">` with `CopyToOutputDirectory` does **not** fix this - it copies into build output, with no effect on the WASM bundle or `ms-appx` resolution.
+
+Set a splash background with `BackgroundColor`, not `Color`.
+
+**MVUX mock generator:** a Debug build can fail with CS8714 in the generated feed mocks for nullable value-type states. Set `<UnoDisableHotTesting>true</UnoDisableHotTesting>` in the app head while no code uses the mocks, and remove it when a Debug build is clean without it.
 
 ### UnoSplashScreen WASM Build Failure
 
