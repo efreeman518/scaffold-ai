@@ -201,10 +201,10 @@ Static hosting rules:
 ### Uno 7 API changes
 
 - `PrimaryLanguageOverride` switches resource lookup at once but `CultureInfo` only at the next app start: where formatting must switch in the same session, also set `CultureInfo.CurrentCulture`, `CurrentUICulture` and their `DefaultThread*` values (`CurrentCulture` is async-local).
-- `SkiaSharp.Views.Uno.WinUI` (`SKXamlCanvas`) fails at startup: derive from Uno's `SKCanvasElement`, which draws in layout units, and drop `RasterizationScale`/canvas-size math. Share one scale between painting and pointer hit tests.
+- `SkiaSharp.Views.Uno.WinUI` (`SKXamlCanvas`) fails at startup: derive from Uno's `SKCanvasElement`, which draws in layout units, and drop `RasterizationScale`/canvas-size math.
 - `TextBlock` has no `Background` (wrap it in a `Border`); `Window.Activated` reports `WindowActivationState`.
-- `PointerPointProperties.MouseWheelDelta` is not implemented on Android and iOS (Uno0001); never make wheel input the only path.
-- Uno.Wasm.Bootstrap calls `Bootstrap.ResourceLoader.require(...)`: a dev host that string-patches the bootstrap on `require(` corrupts it and the app never leaves the splash. Do not patch the bootstrap.
+- `PointerPointProperties.MouseWheelDelta` is not implemented on Android and iOS (Uno0001).
+- Uno.Wasm.Bootstrap calls `Bootstrap.ResourceLoader.require(...)`: string-patching the bootstrap on `require(` leaves the app on the splash. Do not patch it.
 
 ### ICU data size (Skia WASM)
 
