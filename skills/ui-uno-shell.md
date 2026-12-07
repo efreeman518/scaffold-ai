@@ -12,7 +12,7 @@ Companion files:
 
 ## Packages (Minimum)
 
-> **Important:** Uno.Sdk resolves the Uno packages from `<UnoFeatures>`. The list below shows what `UnoFeatures` maps to; do NOT add these `PackageReference` entries.
+> **Important:** Uno.Sdk resolves the Uno packages from `<UnoFeatures>`. The list below shows what it maps to; do NOT add these `PackageReference` entries.
 
 ```xml
 <PackageReference Include="Uno.WinUI" />
@@ -113,8 +113,8 @@ Uno Platform uses an **MSBuild SDK package** (`Uno.Sdk`), not a .NET workload. N
 
 Every Uno.Sdk app head, adopted or new, sets `UnoDisableHotDesign` unconditionally (agents write the UI).
 
-1. **SDK version**: Use the latest unaffected stable `Uno.Sdk` line that supports the project's target .NET TFM. An older line can bundle a `Uno.Wasm.Bootstrap` without support for the current TFM; check Uno release notes when bumping it. Run the published `Release` cold-start proof and follow [ui-uno-platforms.md](ui-uno-platforms.md) section Skia Browser-WASM Cold-Start Renderer Race when the exact failure appears.
-   `Uno.Sdk` and `Uno.Extensions.*` pins are **coupled through generated code** (an Extensions major can rename every generated MVUX wrapper), and `$(UnoVersion)` is empty in non-Uno.Sdk libraries, so those need explicit versions. Document them as moving together in `Directory.Packages.props`. An SDK bump also shifts the transitive graph - a stale explicit pin trips `NU1605` as error and fails publish (silently skipping deploy jobs). A bump is proven only when generated-code consumers compile and Release builds.
+1. **SDK version**: Use the latest unaffected stable `Uno.Sdk` line that supports the project's target .NET TFM. An older line can bundle a `Uno.Wasm.Bootstrap` without support for the current TFM; check Uno release notes when bumping the TFM. Run the published `Release` cold-start proof and follow [ui-uno-platforms.md](ui-uno-platforms.md) section Skia Browser-WASM Cold-Start Renderer Race when the exact failure appears.
+   `Uno.Sdk` and `Uno.Extensions.*` pins are **coupled through generated code** (an Extensions major can rename generated MVUX wrappers), and `$(UnoVersion)` is empty in non-Uno.Sdk libraries, which need explicit versions. Document the coupled pins as moving together in `Directory.Packages.props`. An SDK bump also shifts the transitive graph - a stale explicit pin trips `NU1605` as error and fails publish (silently skipping deploy jobs). A bump is proven only when generated-code consumers compile and Release builds.
 2. **TargetFramework clearing**: When `Directory.Build.props` sets a singular `<TargetFramework>` for non-Uno projects, the Uno csproj MUST add `<TargetFramework />` before `<TargetFrameworks>` to clear the inherited value. Otherwise MSBuild merges both, causing `NETSDK1005`. **Do not rely on guarding the root prop with `Condition="'$(UnoSingleProject)' != 'true'"`** - that guard is evaluated during the early `Directory.Build.props` import, *before* the Uno `.csproj` PropertyGroup sets `UnoSingleProject=true`, so the singular `<TargetFramework>` still wins over `<TargetFrameworks>` and the build fails with `NETSDK1005`. Clearing it in the Uno csproj (`<TargetFramework />`) is the reliable fix; alternatively scope the root `<TargetFramework>` so it never reaches Uno heads.
 3. **Targeted builds**: The conditional `TargetFrameworks` property owns the effective target; do not use `-f`, and keep browserwasm as the default. Run the enabled-target commands from [execution-gates.md](../support/execution-gates.md) section 5c - Optional Hosts. Restore/asset-graph hazards and diagnostics live in [ui-uno-platforms.md](ui-uno-platforms.md) section Platform Target Build Rules.
 4. **Entry point**: Uno SDK may not auto-generate `Program.Main` on the latest TFMs. For browserwasm, use the Chefs-style host builder entry point:
