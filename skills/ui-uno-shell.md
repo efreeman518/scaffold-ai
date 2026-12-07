@@ -12,7 +12,7 @@ Companion files:
 
 ## Packages (Minimum)
 
-> **Important:** Uno.Sdk resolves the Uno packages from `<UnoFeatures>`. The list below only shows what `UnoFeatures` maps to; do NOT add these `PackageReference` entries to the csproj.
+> **Important:** Uno.Sdk resolves the Uno packages from `<UnoFeatures>`. The list below shows what `UnoFeatures` maps to; do NOT add these `PackageReference` entries.
 
 ```xml
 <PackageReference Include="Uno.WinUI" />
@@ -93,7 +93,7 @@ Uno Platform uses an **MSBuild SDK package** (`Uno.Sdk`), not a .NET workload. N
       Authentication;
     </UnoFeatures>
 
-    <!-- Agents write the UI: no Hot Design, and no MainWindow.UseStudio() call. -->
+    <!-- No Hot Design: agents write the UI. -->
     <UnoDisableHotDesign>true</UnoDisableHotDesign>
   </PropertyGroup>
 
