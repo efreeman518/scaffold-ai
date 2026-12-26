@@ -595,7 +595,7 @@ Create `dev`, `staging`, `prod` with protection rules on `staging` and `prod`. T
 
 For `scaffoldMode: lite`:
 
-- CI: unit tests only.
+- CI: unit tests and the code map guard.
 - CD: API image only.
 - Infra workflow optional/manual.
 - simplified Dockerfile/project matrix.

@@ -39,7 +39,7 @@ Run every checkbox in `.instructions/ai/adopt-codebase.md` section Pre-Flight be
 
 ## Validation Gate
 
-See `.instructions/ai/adopt-codebase.md` section Gate. Required checks: `domain-specification.yaml` validates against its schema; `UBIQUITOUS-LANGUAGE.md` and `DESIGN-DECISIONS.md` follow their templates; every `Domain.Model` entity appears in the spec; every public language term in `Domain.Model` and `Application.Models` is in the language file or explicitly excluded; every visible architectural choice (package strategy, persistence, identity, caching, gateway, multi-tenancy, hosting) has at least one `D-###`.
+See `.instructions/ai/adopt-codebase.md` section Gate. Required checks: `domain-specification.yaml` validates against its schema; `UBIQUITOUS-LANGUAGE.md` and `DESIGN-DECISIONS.md` follow their templates; every `Domain.Model` entity appears in the spec; every public language term in `Domain.Model` and `Application.Models` is in the language file or explicitly excluded; every visible architectural choice (package strategy, persistence, identity, caching, gateway, multi-tenancy, hosting) has at least one `D-###`; the code map exists, its guard passes, and existing fast CI runs it on code-map changes.
 
 ## Constraints
 

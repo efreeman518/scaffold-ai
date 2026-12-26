@@ -71,11 +71,24 @@ using System.Text.RegularExpressions;
 
 namespace Test.Architecture;
 
-/// <summary>Checks code-map file references, index coverage and size.</summary>
+/// <summary>
+/// Checks code-map file references, index coverage and size in the fast architecture tier.
+/// Keeps navigation current when files move or are removed.
+/// Bare names must be unique across the repository.
+/// </summary>
 [TestClass]
 [TestCategory("Architecture")]
-public sealed class CodeMapTests
+public sealed partial class CodeMapTests
 {
+    [GeneratedRegex(@"`([^`\r\n]+)`|\[[^\]\r\n]+\]\(((?:[^()\r\n]|\([^()\r\n]*\))+)\)")]
+    private static partial Regex Reference();
+
+    [GeneratedRegex(@"^(?!.*[*?])(?:.*[/\\])?(?:Dockerfile|\.(?:editorconfig|gitignore|gitattributes|gitmodules|dockerignore|npmrc|runsettings)|[^/\\]+\.(?:cs|csproj|sln|slnx|razor|cshtml|xaml|ts|tsx|js|css|html|json|yml|yaml|md|ps1|py|sh|sql|props|targets|bicep|config|runsettings|mmd|svg))$")]
+    private static partial Regex FileName();
+
+    [GeneratedRegex(@"^(?:[/\\]|[A-Za-z]:)")]
+    private static partial Regex RootedPath();
+
     [TestMethod]
     public void CodeMap_ReferencesAndIndex_AreCurrent()
     {
@@ -83,7 +96,7 @@ public sealed class CodeMapTests
         var root = FindRoot();
         var map = Path.Combine(root, "docs", "code-map");
         var files = RepositoryFiles(root).ToHashSet(StringComparer.Ordinal);
-        Assert.IsTrue(files.Contains(index), "Missing code map index");
+        Assert.Contains(index, files, "Missing code map index");
 
         var names = files.ToLookup(Path.GetFileName, StringComparer.Ordinal);
         var topics = files.Where(path => path.StartsWith("docs/code-map/", StringComparison.Ordinal));
@@ -94,33 +107,37 @@ public sealed class CodeMapTests
         {
             var topicPath = Path.GetFullPath(topic, root);
             Assert.AreEqual(map, Path.GetDirectoryName(topicPath), "Keep the code map flat");
-            Assert.IsTrue(new FileInfo(topicPath).Length <= 30 * 1024, $"Oversized map file: {topic}");
+            Assert.IsLessThanOrEqualTo(30L * 1024, new FileInfo(topicPath).Length, $"Oversized map file: {topic}");
             var text = File.ReadAllText(topicPath);
-            foreach (Match match in Regex.Matches(text, @"`([^`
-]+)`|\[[^\]\r\n]+\]\(((?:[^()\r\n]|\([^()\r\n]*\))+)\)"))
+            foreach (Match match in Reference().Matches(text))
             {
                 if (match.Groups[1].Success)
                 {
                     var reference = match.Groups[1].Value;
-                    if (Uri.TryCreate(reference, UriKind.Absolute, out _) ||
-                        !Regex.IsMatch(reference, @"(?:^|/)(?:Dockerfile|\.[\w.-]+|[^/]+\.(?:cs|csproj|sln|slnx|razor|cshtml|xaml|ts|tsx|js|css|html|json|yml|yaml|md|ps1|py|sh|sql|props|targets|bicep|config|runsettings|mmd|svg))$", RegexOptions.IgnoreCase))
+                    if (!FileName().IsMatch(reference))
+                        continue;
+                    Assert.IsFalse(RootedPath().IsMatch(reference), $"{topic}: rooted path {reference}");
+                    if (Uri.TryCreate(reference, UriKind.Absolute, out _))
                         continue;
 
-                    var exists = reference.Contains('/')
-                        ? files.Contains(reference)
-                        : names[reference].Count() == 1;
-                    Assert.IsTrue(exists, $"{topic}: missing or ambiguous file {reference}");
+                    if (reference.Contains('/'))
+                        Assert.Contains(reference, files, $"{topic}: missing file {reference}");
+                    else
+                        Assert.AreEqual(1, names[reference].Count(), $"{topic}: missing or ambiguous file {reference}");
                     references++;
                 }
                 else
                 {
-                    var reference = match.Groups[2].Value;
+                    var reference = Uri.UnescapeDataString(match.Groups[2].Value);
+                    Assert.IsFalse(RootedPath().IsMatch(reference), $"{topic}: rooted path {reference}");
                     if (Uri.TryCreate(reference, UriKind.Absolute, out _))
                         continue;
 
-                    var target = Path.GetFullPath(Uri.UnescapeDataString(reference), map);
+                    var target = Path.GetFullPath(reference, map);
                     var relative = Path.GetRelativePath(root, target).Replace(Path.DirectorySeparatorChar, '/');
-                    Assert.IsTrue(files.Contains(relative), $"{topic}: broken link {reference}");
+                    var folder = relative.TrimEnd('/') + "/";
+                    Assert.IsTrue(files.Contains(relative) || files.Any(file => file.StartsWith(folder, StringComparison.Ordinal)),
+                        $"{topic}: broken link {reference}");
                     if (topic == index)
                         indexed.Add(relative);
                     references++;
@@ -129,9 +146,9 @@ public sealed class CodeMapTests
         }
 
         foreach (var topic in topics.Where(topic => topic != index))
-            Assert.IsTrue(indexed.Contains(topic), $"Index omits {topic}");
+            Assert.Contains(topic, indexed, $"Index omits {topic}");
 
-        Assert.IsTrue(references > 0, "Code map contains no checked file references");
+        Assert.IsGreaterThan(0, references, "Code map contains no checked file references");
     }
 
     private static string FindRoot()

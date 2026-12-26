@@ -903,8 +903,7 @@ class ValidatorHelperTests(unittest.TestCase):
     def test_code_map_guard_reference_patterns(self):
         template = (REPO_ROOT / "templates" / "test-templates-quality.md").read_text(encoding="utf-8")
         guard = template.split("### Code Map Guard", 1)[1].split("```csharp", 1)[1].split("```", 1)[0]
-        spans = re.compile(re.search(r'Regex\.Matches\(text, @"([^"]+)"', guard).group(1))
-        names = re.compile(re.search(r'Regex\.IsMatch\(reference, @"([^"]+)"', guard).group(1), re.IGNORECASE)
+        spans, names, rooted = map(re.compile, re.findall(r'GeneratedRegex\(@"([^"]+)"', guard))
         references = [
             "Dockerfile", ".editorconfig", "App.sln", "src/Name + @.bicep",
             "nuget.config", ".runsettings", "topic.mmd", "image.svg",
@@ -913,6 +912,14 @@ class ValidatorHelperTests(unittest.TestCase):
             with self.subTest(reference=reference):
                 self.assertEqual(spans.fullmatch(f"`{reference}`").group(1), reference)
                 self.assertIsNotNone(names.search(reference))
+        for non_file in ("System.Text.Json", ".NET", ".github", ".cs", "*.cs", "src/*.cs"):
+            with self.subTest(non_file=non_file):
+                self.assertIsNone(names.search(non_file))
+        for path in ("/docs/missing.md", r"C:\docs\missing.md", r"\docs\missing.md"):
+            with self.subTest(path=path):
+                self.assertIsNotNone(names.search(path))
+                self.assertIsNotNone(rooted.search(path))
+        self.assertIsNone(rooted.search("https://example.com/file.md"))
         code = spans.fullmatch("`handlers[key](ctx)`")
         self.assertIsNone(names.search(code.group(1)))
         self.assertIsNone(code.group(2))
