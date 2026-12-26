@@ -134,7 +134,7 @@ if (!builder.ExecutionContext.IsPublishMode)
     // Create the sql-password parameter INSIDE this branch (see Run-Mode Parameter Placement) so
     // azd never prompts for it. Container/port/lifetime details: infrastructure-wiring.md.
     var sqlPassword = builder.AddParameter("sql-password", new GenerateParameterDefault { MinLength = 32, Special = false, MinLower = 1, MinUpper = 1, MinNumeric = 1 }, secret: true, persist: true);
-    sql = sql.RunAsContainer(c => c.WithHostPort(38433).WithPassword(sqlPassword) /* tag + SHA256 */);
+    sql = sql.RunAsContainer(c => c.WithHostPort(IsAspireTesting() ? null : 38433).WithPassword(sqlPassword) /* tag + SHA256 */);
     storage.RunAsEmulator();
     serviceBus.RunAsEmulator();
     cosmos.RunAsPreviewEmulator(e => e.WithGatewayPort(8081).WithDataExplorer(1234));
@@ -610,7 +610,7 @@ cd src/Host/{Host}.Api
 dotnet run 2>&1
 ```
 
-Supply both DbContext connection strings through the environment, with the password from `aspire secret get`. This bypasses Aspire orchestration and surfaces startup exceptions (DI failures, missing config, migration errors) directly in the console. Fix standalone first, then return to AppHost.
+Supply the connection strings of its dependencies (both DbContexts, Redis, broker) through the environment, with the passwords from `aspire secret get`. This bypasses Aspire orchestration and surfaces startup exceptions (DI failures, missing config, migration errors) directly in the console. Fix standalone first, then return to AppHost.
 
 **Common gotcha:** Orphaned `dotnet.exe` processes from prior runs can hold file locks and prevent builds. Stop the one that holds the lock as [../support/troubleshooting.md](../support/troubleshooting.md) says for `MSB3027`.
 
