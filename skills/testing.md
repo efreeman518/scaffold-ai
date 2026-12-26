@@ -116,7 +116,7 @@ Severity policy for `MSTEST0049` (and the generation-time verify gate that enfor
 
 | Profile | Include by default |
 |---|---|
-| `minimal` | Test.Support + Unit + Endpoint + Integration (component) for repository search and paging |
+| `minimal` | Test.Support + Unit + Endpoint + Integration (component) for repository search and paging + code map guard (see [../support/context-tooling.md](../support/context-tooling.md)) |
 | `balanced` | Minimal + the rest of Integration (component) + Architecture + `Test.UI` when UI model/presentation coverage exists + `Test.Mobile` when Uno is in scope |
 | `comprehensive` | Balanced + E2E + Aspire mesh + PlaywrightUI (incl. `WasmUI`) + Load + Benchmarks + Mutation (capability gates below) |
 
@@ -124,7 +124,7 @@ Other files link here, never restate it. Gate: every generated tier (by profile 
 
 Start balanced; add hosted UI and performance suites once slices stabilize. **Generation** (does the project exist?) follows the early capability pick + `testingProfile`; **runtime gating** (does a generated tier run?) is owned by [Capability-Gated Test Tiers](#capability-gated-test-tiers-the-early-decision-drives-the-rest).
 
-The `resource-implementation.yaml` test booleans drive **generation**: `balanced`+ implies `includeArchitectureTests`; `comprehensive` implies `includeE2ETests` + `includeAspireTests` + `includePlaywrightUITests` (plus Load/Benchmarks/Mutation) when those flags are omitted. Setting a flag explicitly overrides the profile default. `includeMobileTests` (`Test.Mobile`, Uno native Appium) and the Skia-canvas `WasmUI` bridge tier require `includeUnoUI`. Generate `Test.UI` when UI model/presentation coverage exists; it is the fast headless UI lane (UI services, presentation models, MVUX state). Do not confuse `includeE2ETests` (`Test.E2E`, WebApplicationFactory + Testcontainers database) with `includePlaywrightUITests` (`Test.PlaywrightUI`, browser-driven) - they are distinct tiers.
+The `resource-implementation.yaml` test booleans drive **generation**: `balanced`+ implies `includeArchitectureTests`; `comprehensive` implies `includeE2ETests` + `includeAspireTests` + `includePlaywrightUITests` (plus Load/Benchmarks/Mutation) when those flags are omitted. Setting a flag explicitly overrides the profile default. `includeArchitectureTests` controls layering rules; the code map guard is required in every profile. `includeMobileTests` (`Test.Mobile`, Uno native Appium) and the Skia-canvas `WasmUI` bridge tier require `includeUnoUI`. Generate `Test.UI` when UI model/presentation coverage exists; it is the fast headless UI lane (UI services, presentation models, MVUX state). Do not confuse `includeE2ETests` (`Test.E2E`, WebApplicationFactory + Testcontainers database) with `includePlaywrightUITests` (`Test.PlaywrightUI`, browser-driven) - they are distinct tiers.
 
 EF query-translation correctness requires a real relational provider. Unit and endpoint tests run on the in-memory provider, which evaluates predicates, projections, owned-type filters, value-converted columns (`TenantId`, nullable typed FKs, `Email`, `Locale`) and `LIKE` in .NET, so they stay green while translation throws at runtime. Every profile therefore runs each searchable aggregate's search and paging tests against the real database in `Test.Integration`; the in-memory provider covers write plumbing only. `Test.E2E` (where generated) adds HTTP workflow coverage on top.
 

@@ -208,7 +208,7 @@
     "apiAuth": { "type": "string", "default": "EntraID" },
     "tokenRelay": { "type": "boolean", "default": true },
     "tenantIdType": { "type": "string", "default": "Guid" },
-    "includeArchitectureTests": { "type": "boolean", "default": false, "description": "Test.Architecture tier. Derived from testingProfile when omitted: balanced and comprehensive enable it." },
+    "includeArchitectureTests": { "type": "boolean", "default": false, "description": "Test.Architecture layering rules. Derived from testingProfile when omitted: balanced and comprehensive enable them. The code map guard is required in every profile." },
     "includeE2ETests": {
       "type": "boolean",
       "default": false,

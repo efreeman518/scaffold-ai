@@ -61,6 +61,104 @@ public class ApplicationDependencyTests : BaseTest
 ```
 
 Other rules from the same package: `ConstructorRules.MustNotInject` (forbidden constructor dependencies), `MethodCallRules.MustNotCall(assembly, typeFullName, methodName, exemptTypes)` (IL call scan that already walks async state machines and closures), `SourceRules.NoBlockingWaits` and `SourceRules.OnePublicTypePerFile` over `SourceFiles.Enumerate(Path.Combine(RepositoryRoot.Find(), "src"))`, and `JsonContextRules.MustResolve` for source-generated JSON completeness. Pair every allow-list with `SourceRules.StaleAllowListEntries` so an entry the detector no longer flags fails the build. A rule the package cannot express (for example "call `SaveChangesAsync` only with `OptimisticConcurrencyWinner.Throw`") reads IL with Mono.Cecil, recurses into nested compiler-generated types, and ships with an async positive control the rule must report. The Throw-policy rule scans every assembly that saves (Application services and CQRS handlers, Infrastructure repositories, scheduler and worker hosts), not only Application.
+### Code Map Guard
+
+File: `tests/Test.Architecture/CodeMapTests.cs`. Map format and maintenance: [../support/context-tooling.md](../support/context-tooling.md). Add the test when creating the map, so it runs against the completed code. Git's file inventory honors repository ignore rules and includes new files before commit. Run in a Git checkout.
+
+```csharp
+using System.Diagnostics;
+using System.Text;
+using System.Text.RegularExpressions;
+using EF.Testing.Environment;
+
+namespace Test.Architecture;
+
+/// <summary>
+/// Checks code-map file references, index coverage and size.
+/// Architecture tier: checks repository files that assembly rules cannot see.
+/// </summary>
+[TestClass]
+[TestCategory("Architecture")]
+public sealed class CodeMapTests
+{
+    [TestMethod]
+    public async Task CodeMap_ReferencesAndIndex_AreCurrent()
+    {
+        var root = RepositoryRoot.Find();
+        var map = Path.Combine(root, "docs", "code-map");
+        const string index = "docs/code-map/README.md";
+        var files = await RepositoryFiles(root);
+        Assert.IsTrue(files.Contains(index), "Missing or ignored code map index");
+
+        var names = files.Select(path => Path.GetFileName(path)).ToHashSet(StringComparer.Ordinal);
+        var topics = files.Where(path => path.StartsWith("docs/code-map/", StringComparison.Ordinal));
+        var indexed = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var topic in topics)
+        {
+            var topicPath = Path.GetFullPath(topic, root);
+            Assert.AreEqual(map, Path.GetDirectoryName(topicPath), "Keep the code map flat");
+            Assert.IsTrue(new FileInfo(topicPath).Length <= 30 * 1024, $"Oversized map file: {topic}");
+            var text = File.ReadAllText(topicPath);
+            foreach (Match match in Regex.Matches(text, @"`([\w./-]+\.(?:cs|csproj|slnx|razor|cshtml|xaml|ts|tsx|js|css|html|json|yml|yaml|md|ps1|py|sh|sql|props|targets))`"))
+            {
+                var reference = match.Groups[1].Value;
+                Assert.IsTrue(files.Contains(reference) || names.Contains(reference),
+                    $"{topic}: missing file {reference}");
+            }
+
+            foreach (Match match in Regex.Matches(text, @"\]\(([^)]+)\)"))
+            {
+                var reference = match.Groups[1].Value;
+                var target = Path.GetFullPath(Uri.UnescapeDataString(reference), map);
+                var relative = Path.GetRelativePath(root, target).Replace(Path.DirectorySeparatorChar, '/');
+                Assert.IsTrue(files.Contains(relative), $"{topic}: broken link {reference}");
+                if (topic == index)
+                    indexed.Add(relative);
+            }
+        }
+
+        foreach (var topic in topics.Where(topic => topic != index))
+            Assert.IsTrue(indexed.Contains(topic), $"Index omits {topic}");
+    }
+
+    private static async Task<HashSet<string>> RepositoryFiles(string root)
+    {
+        var start = new ProcessStartInfo("git", "ls-files -z --cached --others --exclude-standard")
+        {
+            WorkingDirectory = root,
+            RedirectStandardOutput = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            RedirectStandardError = true,
+            UseShellExecute = false
+        };
+        using var git = Process.Start(start)!;
+        var output = git.StandardOutput.ReadToEndAsync();
+        var error = git.StandardError.ReadToEndAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        try
+        {
+            await git.WaitForExitAsync(timeout.Token);
+        }
+        finally
+        {
+            if (!git.HasExited)
+                git.Kill(entireProcessTree: true);
+        }
+        Assert.AreEqual(0, git.ExitCode, await error);
+        var excluded = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "bin", "obj", "dist", "node_modules", ".git", ".tmp", "TestResults",
+            "artifacts", "StrykerOutput", "BenchmarkDotNet.Artifacts", ".vs", ".venv"
+        };
+        return (await output).Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Where(path => !path.Split('/').SkipLast(1).Any(excluded.Contains))
+            .Where(path => File.Exists(Path.Combine(root, path)))
+            .ToHashSet(StringComparer.Ordinal);
+    }
+}
+```
+
 ### File: `tests/Test.Architecture/AggregateBoundaryTests.cs` (GR-15)
 
 Enforces the aggregate boundary: an **owned child** (1:N owned entity or M:N junction with no life outside its root - e.g. a comment or checklist item on a task, or the join entity) gets **no** standalone Create/Update/Delete CQRS command/handler, no transactional repository contract, and no write method on its read service. This is the automated gate behind [../skills/domain-model.md](../skills/domain-model.md) section Aggregate Roots vs Internal Children - it catches the anemic-child anti-pattern (a `Create{Child}Handler` that never loads its root) that prose alone does not.

@@ -275,6 +275,8 @@ Registration and routing are proven by the Wiring proof in the Fast Path section
 
 ### Build and Tests
 
+- [ ] Create or update the code map and run its guard per [context-tooling.md](context-tooling.md).
+
 - [ ] `dotnet build` passes
 - [ ] `dotnet test --filter "FullyQualifiedName~{Entity}"` passes, then the profile's full gate per [execution-gates.md](execution-gates.md) section Core Loop
 - [ ] One vertical tracer behavior for the slice is covered through a public service contract, endpoint, UI action, or workflow boundary

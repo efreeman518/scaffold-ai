@@ -10,7 +10,7 @@ This file owns the composite final acceptance criteria. [execution-gates.md](exe
 
 ## Required Commands
 
-Run from the generated app root:
+Create the code map and its guard per [context-tooling.md](context-tooling.md) before running the final checks. Run from the generated app root:
 
 ```powershell
 dotnet restore
@@ -145,14 +145,15 @@ Get-ChildItem src, tests -Recurse -Filter *.cs |
 - [ ] No `<packagePrefix>.*` shared base type is reimplemented in application/domain/host layers - they live in feed packages or `src/Packages/<packagePrefix>.*` projects only, per `packageStrategy`.
 - [ ] **One public type per file** across all generated `.cs` files in `src/` and `tests/` (including `src/Packages/<packagePrefix>.*`). File name matches the type. Lumped files (multiple top-level public/internal types) are a failure unless they fall under the exception list in [../skills/solution-structure.md](../skills/solution-structure.md) section Non-Negotiables. Mechanical check: section Mechanical Scans, Scan 3 - it lists candidates; match each to an exception or split it.
 - [ ] Deployment-only dependencies are recorded as non-blocking residuals.
-- [ ] **Harness entrypoints are finalized for steady state** (see section Finalize Harness Entrypoints below). `AGENTS.md` carries an app-specific summary **outside** the `<!-- ai-scaffold: start --> ... <!-- ai-scaffold: end -->` markers; `CLAUDE.md` stays an `@AGENTS.md` import stub and `.github/copilot-instructions.md` stays a thin stub pointing at `AGENTS.md`. The `AGENTS.md` marked block keeps only the durable vertical-slice + demoted scaffold/adopt pointers and the conditional graphify block.
+- [ ] Code map is tracked and its guard passes per [context-tooling.md](context-tooling.md).
+- [ ] **Harness entrypoints are finalized for steady state** (see section Finalize Harness Entrypoints below). `AGENTS.md` carries an app-specific summary **outside** the `<!-- ai-scaffold: start --> ... <!-- ai-scaffold: end -->` markers; `CLAUDE.md` stays an `@AGENTS.md` import stub and `.github/copilot-instructions.md` stays a thin stub pointing at `AGENTS.md`. The `AGENTS.md` marked block keeps only the durable vertical-slice + demoted scaffold/adopt pointers and the Finding code section.
 - [ ] **Project root is clean.** Only the following files/dirs are expected at the project root after scaffold completion:
   - **Markdown:** `README.md`, `AGENTS.md`, `CLAUDE.md`, `HANDOFF.md`
   - **.NET config:** `global.json`, `nuget.config`, `dotnet-tools.json`, `Directory.Packages.props`, `Directory.Build.props`, `*.slnx`
   - **Ignore files:** `.gitignore`, `.dockerignore`, `.editorconfig`, `.gitattributes`
-  - **Dirs:** `src/`, `tests/`, `infra/` (when IaC enabled), `docs/` (optional - when `docs/tech-design.html` is generated, diagrams follow [tech-design-diagrams.md](tech-design-diagrams.md)), `.azure/` (optional), `.github/`, `.instructions/`, `.scaffold/`, `.vscode/` (optional), `.claude/` (optional), `.tmp/` (optional, gitignored agent scratch)
+  - **Dirs:** `src/`, `tests/`, `infra/` (when IaC enabled), `docs/` (code map; when `docs/tech-design.html` is generated, diagrams follow [tech-design-diagrams.md](tech-design-diagrams.md)), `.azure/` (optional), `.github/`, `.instructions/`, `.scaffold/`, `.vscode/` (optional), `.claude/` (optional), `.tmp/` (optional, gitignored agent scratch)
   - All Phase 1/2/3 generated artifacts (`domain-specification.yaml`, `resource-implementation.yaml`, `UBIQUITOUS-LANGUAGE.md`, `DESIGN-DECISIONS.md`, `implementation-plan.md`, `INSTRUCTION-GAPS.md`) and the generated `ontology/` folder when opted in live under `.scaffold/`, not at root.
-  - No tool output folders left at the repo root: `TestResults/` (after `dotnet test`), and - when the profile includes them - `BenchmarkDotNet.Artifacts/` (comprehensive only) and `.graphify_detect.json` (only if graphify was initialized). Test results land under `tests/TestResults/` only (`<project>/`, or `<suite>/` for subset scripts); benchmark and mutation output land under their owning project. If one appears at root or in a project folder's own `TestResults/`, the output path is not pinned - see [../skills/testing-quality.md](../skills/testing-quality.md) section Deterministic Test Output Location.
+  - No tool output folders left at the repo root: `TestResults/` (after `dotnet test`), and - when the profile includes them - `BenchmarkDotNet.Artifacts/` (comprehensive only). Test results land under `tests/TestResults/` only (`<project>/`, or `<suite>/` for subset scripts); benchmark and mutation output land under their owning project. If one appears at root or in a project folder's own `TestResults/`, the output path is not pinned - see [../skills/testing-quality.md](../skills/testing-quality.md) section Deterministic Test Output Location.
   - Agent scratch is confined to `.tmp/` (gitignored), and `git worktree list` shows no `.tmp/worktrees/` entry whose work is already merged - see [multi-agent.md](multi-agent.md) section Agent Scratch.
   - Anything else at root (`FOLLOWUP-PLAN.md`, `*.log`, `*.tmp`, ad-hoc notes) is leakage - investigate before declaring the scaffold complete. `FOLLOWUP-PLAN.md` is not a recognized scaffold artifact; if present, ask the developer where it came from.
 
@@ -184,7 +185,7 @@ pointer, not a copy:
 Do not edit inside the markers - that block is installer-managed and is overwritten
 on re-install. It already carries the durable vertical-slice pointer, the single
 demoted full-scaffold/adopt pointer (`load .instructions/START-AI.md`), and a
-conditional graphify block that activates only when `graphify-out/graph.json` exists.
+conditional Finding code section.
 Content outside the markers is preserved across re-installs, so the app summary is
 safe there.
 
@@ -202,15 +203,6 @@ Scaffold completion is local-complete per **GR-11**; deployment is a separate, h
 - **Prove Uno WASM first-visit Release startup** - when Uno browser-WASM is enabled, load the published `Release` app from a fresh browser profile/context with cache, service workers, and site storage empty. Splash must clear without the `BrowserRenderer.requestRender` race described in [../skills/ui-uno-platforms.md](../skills/ui-uno-platforms.md) section Skia Browser-WASM Cold-Start Renderer Race. Refresh-only success does not pass.
 - **Production DB migration** - [../skills/cicd.md](../skills/cicd.md) section Production DB Migration (Migrator Job) (one-shot migrator job before image swap; schema leads code).
 - **Prove native assets on deployment RIDs** - when vendored native code/content exists, pack and restore into a clean consumer, publish each declared RID, verify payload files, and run one P/Invoke smoke in the final Linux image per [../skills/package-dependencies.md](../skills/package-dependencies.md) section Vendored Native Assets and Package Content.
-
----
-
-## Post-Scaffold Recommendations (Optional)
-
-Alongside the deployment TODOs, copy the item below into `HANDOFF.md` as an optional TODO. It is a recommendation for the operator to consider, never a completion criterion.
-
-- **Consider initializing graphify for this repo** - optional operator choice only; missing graphify never blocks build, test, GitHub, delivery, or scaffold completion. Corpus is `.scaffold/` + `docs/` + `src/` + `tests/`; exclude `.instructions/` and `HANDOFF.md` via `.graphifyignore`. Pick the layer by the `.scaffold`+`docs` vs `src/`+`tests/` LOC ratio and follow [context-tooling.md](context-tooling.md). Do not install the post-commit hook by default. After material code/architecture changes, offer a graph refresh as its own commit (never regenerate silently) so unrelated PRs do not carry graph churn.
-  - **Full layer: build with `graphify . --wiki`** to emit the local agent-crawlable wiki. Regenerate with `graphify export wiki` after material source-graph changes; rerun full semantic extraction only when the knowledge/architecture layer materially changed. Keep `graphify-out/wiki/` gitignored per [context-tooling.md](context-tooling.md). Skip `--wiki` for a structure-only layer.
 
 ---
 

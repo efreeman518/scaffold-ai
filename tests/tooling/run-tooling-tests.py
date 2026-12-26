@@ -887,18 +887,17 @@ class ValidatorHelperTests(unittest.TestCase):
             root = Path(tmp)
             self._make_deployment_hardening_contract_root(root)
             context = root / "support" / "context-tooling.md"
-            context.write_text(
-                context.read_text(encoding="utf-8").replace(
-                    "never installs, enables, or requires RTK",
-                    "installs RTK",
-                ),
-                encoding="utf-8",
-            )
-            with mock.patch.object(validator, "INSTRUCTIONS_ROOT", root):
-                findings = validator.Findings()
-                validator.check_deployment_hardening_contract(findings)
-
-            self.assertTrue(any("never installs" in message for _, message in findings.errors))
+            original = context.read_text(encoding="utf-8")
+            for policy in (
+                "never installs, enables, or requires RTK",
+                "A PR adding, moving or removing anything the map describes",
+            ):
+                with self.subTest(policy=policy):
+                    context.write_text(original.replace(policy, ""), encoding="utf-8")
+                    with mock.patch.object(validator, "INSTRUCTIONS_ROOT", root):
+                        findings = validator.Findings()
+                        validator.check_deployment_hardening_contract(findings)
+                    self.assertTrue(any(policy in message for _, message in findings.errors))
 
     def test_estimate_unique_tokens_deduplicates_across_loadset_groups(self):
         with tempfile.TemporaryDirectory(prefix="tooling-loadset-") as tmp:

@@ -81,7 +81,7 @@ Prefer CLIs over MCP over online resources. Use Microsoft Docs or Context7 when 
 
 **Multi-agent orchestration (optional).** If your harness can spawn subagents, parts of a single phase may be fanned out by independent work-item - never across phase boundaries. If it cannot, run sequentially. Model, constraints, and the pre-dispatch checklist: [`support/multi-agent.md`](support/multi-agent.md).
 
-**Context graph tooling (optional).** If graphify is initialized for this repo (`graphify-out/graph.json` exists), prefer querying it over grepping raw files for orientation; if not, proceed normally. Layer selection, corpus exclusions, rebuild timing, and harness enablement: [`support/context-tooling.md`](support/context-tooling.md).
+**Finding code.** Follow the Finding code section in `AGENTS.md`. The code map and optional-tool contract are defined in [support/context-tooling.md](support/context-tooling.md).
 
 ## Ground Rules
 
