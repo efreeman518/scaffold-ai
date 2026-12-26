@@ -62,21 +62,6 @@ public class ApplicationDependencyTests : BaseTest
 
 Also use `ConstructorRules.MustNotInject`, `MethodCallRules.MustNotCall(assembly, typeFullName, methodName, exemptTypes)` (includes async state machines and closures), `SourceRules.NoBlockingWaits` and `SourceRules.OnePublicTypePerFile` over `SourceFiles.Enumerate(Path.Combine(RepositoryRoot.Find(), "src"))`, and `JsonContextRules.MustResolve`. Pair every allow-list with `SourceRules.StaleAllowListEntries` so an entry the detector no longer flags fails the build. A rule the package cannot express (for example "call `SaveChangesAsync` only with `OptimisticConcurrencyWinner.Throw`") reads IL with Mono.Cecil, recurses into nested compiler-generated types, and ships with an async positive control the rule must report. The Throw-policy rule scans every assembly that saves (Application services and CQRS handlers, Infrastructure repositories, scheduler and worker hosts), not only Application.
 
-### AppHost credential guard (when Aspire enabled)
-
-In `HostingContractArchitectureTests.cs`, add:
-
-```csharp
-[TestMethod]
-public void AppHost_SecretParameters_HaveNoLiteralDefaults()
-{
-    foreach (var path in SourceFiles.Enumerate(Path.Combine(RepositoryRoot.Find(), "src", "Host", "Aspire", "AppHost")))
-        Assert.IsFalse(System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(path),
-            """AddParameter\s*\(\s*"[^"]+"\s*,\s*(?:value\s*:\s*)?"(?:\\.|[^"\\\r\n])*"\s*,\s*(?:persist\s*:\s*(?:true|false)\s*,\s*)?(?:secret\s*:\s*)?true\b"""),
-            $"Literal secret parameter default in {Path.GetFileName(path)}.");
-}
-```
-
 ### Code Map Guard
 
 File: `tests/Test.Architecture/CodeMapTests.cs`. Format, timing and CI wiring: [../support/context-tooling.md](../support/context-tooling.md). Use only MSTest and the standard library for this guard.
@@ -300,14 +285,16 @@ public sealed class AggregateBoundaryTests : BaseTest
 
 ### File: `tests/Test.PlaywrightUI/PlaywrightStackFixture.cs`
 
-When `useAspire: true`, the suite hosts the stack itself with `DistributedApplicationTestingBuilder`, the AppHost reference, and the package `AspireTestHostContext` (EF.IntegrationTesting.Aspire, [test-templates-aspire.md](test-templates-aspire.md)). `{ui-resource}` is the named AppHost resource. An explicit `{APP}_UI_BASE_URL` wins for an externally hosted stack.
+With `useAspire: true`, reference AppHost and use EF.IntegrationTesting.Aspire per [test-templates-aspire.md](test-templates-aspire.md). `{ui-resource}` names the AppHost resource. Explicit `{APP}_UI_BASE_URL` wins.
 
-Admin UI/API browser suites are thin consumers of this fixture. Do not generate a separate `AdminAspireFixture` with its own Docker probe, timeout, state dump, or cleanup; select the admin resource names/endpoints while reusing the same context.
+Admin UI/API suites reuse this fixture with admin resources/endpoints; no separate `AdminAspireFixture` or duplicated lifecycle.
 
 ```csharp
 [TestClass]
 public class PlaywrightStackFixture
 {
+    private static EnvironmentVariableScope? _environment;
+    private static IDisposable? _secrets;
     private static DistributedApplication? _app;
     private static AspireTestHostContext? _hostContext;
 
@@ -339,10 +326,11 @@ public class PlaywrightStackFixture
 
         try
         {
-            Environment.SetEnvironmentVariable("{APP}_ASPIRE_TESTING", "true");
+            _environment = new EnvironmentVariableScope().Set("{APP}_ASPIRE_TESTING", "true");
+            _secrets = Test.Support.Hosting.AspireTestSecrets.IsolateStore(_environment);
             var builder = await _hostContext.RunStartupStepAsync(
                 "create Playwright Aspire test host",
-                token => DistributedApplicationTestingBuilder.CreateAsync(Type.GetType("Program, AppHost", throwOnError: true)!, configureBuilder: Test.Support.Hosting.AspireTestSecrets.Configure, cancellationToken: token),
+                token => DistributedApplicationTestingBuilder.CreateAsync(Type.GetType("Program, AppHost", throwOnError: true)!, args: [], configureBuilder: Test.Support.Hosting.AspireTestSecrets.Configure, cancellationToken: token),
                 context.CancellationToken);
             _app = await _hostContext.RunStartupStepAsync("build Playwright Aspire test host", token => builder.BuildAsync(token), context.CancellationToken);
             _hostContext.Attach(_app);
@@ -355,7 +343,8 @@ public class PlaywrightStackFixture
         }
         catch
         {
-            await _hostContext.DumpResourceDiagnosticsAsync("{ui-resource}", CancellationToken.None);
+            try { await _hostContext.DumpResourceDiagnosticsAsync("{ui-resource}", CancellationToken.None); }
+            finally { await AssemblyCleanup(context); }
             throw;
         }
     }
@@ -370,7 +359,10 @@ public class PlaywrightStackFixture
         }
         finally
         {
-            Environment.SetEnvironmentVariable("{APP}_ASPIRE_TESTING", null);
+            _environment?.Dispose();
+            _environment = null;
+            _secrets?.Dispose();
+            _secrets = null;
         }
     }
 }

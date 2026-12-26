@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Generates** | `tests/Test.Aspire/AspireTestHost.cs`, `tests/Test.Aspire/AspireMeshLifecycle.cs`, `tests/Test.Aspire/AssemblyInfo.cs`, `tests/Test.Aspire/OutboxMeshTests.cs` (when an outbox is generated), `tests/Test.Aspire/ApiAuditPipelineTests.cs` + `FunctionAuditPipelineTests.cs` (`Azure` arm), Blazor-mesh smoke (when `includeBlazorUI`), `tests/Test.Aspire/Test.Aspire.csproj` |
+| **Generates** | `tests/Test.Aspire/AspireTestHost.cs`, `tests/Test.Aspire/AspireMeshLifecycle.cs`, `tests/Test.Aspire/AssemblyInfo.cs`, `tests/Test.Aspire/AppHostLaneTopologyTests.cs`, `tests/Test.Aspire/OutboxMeshTests.cs` (when an outbox is generated), `tests/Test.Aspire/ApiAuditPipelineTests.cs` + `FunctionAuditPipelineTests.cs` (`Azure` arm), Blazor-mesh smoke (when `includeBlazorUI`), `tests/Test.Aspire/Test.Aspire.csproj` |
 | **Requires** | an Aspire AppHost project, [test-templates-integration.md](test-templates-integration.md) (the component tier this splits from; it generates `TestHostingLane`), [../skills/testing.md](../skills/testing.md) section Lane switch, `Aspire.Hosting.Testing` on Aspire-backed consumers, EF.IntegrationTesting.Aspire (host context) and EF.Testing (environment helpers) |
 | **Phase** | Host + lifecycle shells in Phase 4; mesh tests filled in Phase 5b (and Phase 5c for opt-in hosts: scheduler/worker, Functions, Blazor) |
 | **Protocol** | Tests-after - the mesh tier verifies the production AppHost graph end-to-end once the component and endpoint tiers pin behavior. |
@@ -19,7 +19,7 @@ Placement against the component tier: [../skills/testing.md](../skills/testing.m
 
 ## One AppHost Graph Per Mesh Run
 
-Canonical rule: [../skills/testing.md](../skills/testing.md#heavy-aspire-mesh-graph-rule) (**Heavy Aspire Mesh Graph Rule**). In short: one assembly-scoped `AspireTestHost` graph per mesh run; prove opt-in branches with a cheap topology guard, never a second `DistributedApplicationTestingBuilder` in a test class, and push live-provider behavior to a lighter lane.
+Canonical rule: [../skills/testing.md](../skills/testing.md#heavy-aspire-mesh-graph-rule) (**Heavy Aspire Mesh Graph Rule**). In short: one assembly-scoped `AspireTestHost` graph per mesh run; prove opt-in branches with a cheap topology guard, never start a second mesh graph in a test class, and push live-provider behavior to a lighter lane.
 
 ## Lazy startup + lifecycle
 
@@ -42,31 +42,15 @@ Usage rules:
 
 ## Shared test credentials
 
-`tests/Test.Support/Hosting/AspireTestSecrets.cs` (reference `Aspire.Hosting.AppHost` in Test.Support when Aspire tests are generated):
+Generate public static `Test.Support.Hosting.AspireTestSecrets` in `tests/Test.Support/Hosting/AspireTestSecrets.cs` (reference Aspire.Hosting.AppHost):
 
-```csharp
-using Aspire.Hosting;
-using Microsoft.Extensions.Hosting;
-using System.Security.Cryptography;
+- `IsolateStore(EnvironmentVariableScope environment)` returns an IDisposable deleting its temporary JSON file. Set process variables `ASPIRE_USER_SECRETS_ID` to a fresh GUID and `ASPIRE_SECRETS_FILE` to its unique temp path through the scope. Mesh, topology and browser/WASM builders hold both scopes through disposal, including failures.
+- `Configure(DistributedApplicationOptions appOptions, HostApplicationBuilderSettings hostSettings)` disables the dashboard, leaves EnvironmentName unset and initializes `hostSettings.Configuration ??= new()`. Set `Parameters:{name}` to `"Aa1" + Convert.ToHexString(RandomNumberGenerator.GetBytes(24))` for postgres-password, sql-password, redis-password, rabbitmq-password and ServiceBus1-sql-pwd. Use random hex of 10/20 bytes for S3 access/secret keys, and match all additional graph credential names and provider limits.
+- `SnapshotDeveloperStore(Type programType)` returns SHA256 of `~/.aspire/secrets/{UserSecretsId}/Development.json` (assembly UserSecretsIdAttribute), or null if absent.
 
-namespace Test.Support.Hosting;
+## AppHost credential topology test
 
-public static class AspireTestSecrets
-{
-    public static void Configure(DistributedApplicationOptions appOptions, HostApplicationBuilderSettings hostSettings)
-    {
-        appOptions.DisableDashboard = true;
-        hostSettings.EnvironmentName = "Testing";
-        hostSettings.Configuration ??= new();
-        foreach (var name in new[] { "postgres-password", "sql-password", "redis-password", "rabbitmq-password" })
-            hostSettings.Configuration["Parameters:" + name] = "aA1" + Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
-        hostSettings.Configuration["Parameters:s3-access-key"] = Convert.ToHexString(RandomNumberGenerator.GetBytes(10));
-        hostSettings.Configuration["Parameters:s3-secret-key"] = Convert.ToHexString(RandomNumberGenerator.GetBytes(20));
-    }
-}
-```
-
-Match all additional graph credential parameter names and provider length limits. Use this callback in every mesh, topology and browser/WASM AppHost builder.
+In `tests/Test.Aspire/AppHostLaneTopologyTests.cs`, resolve each lane's local credentials twice without starting containers. Clear graph-selection env vars, set lane/testing and isolate each graph's store with AspireTestSecrets. CreateAsync with args: [], dashboard disabled, and no credential injection; clear corresponding Parameters keys before BuildAsync. Select PasswordParameter from PostgresServerResource, SqlServerServerResource (sql), RedisResource and RabbitMQServerResource as present; select S3 keys from ParameterResource. Assert each expected parameter exists, is Secret, has Default, resolves a nonempty GetValueAsync value and differs between graphs. Never include values in assertions. Dispose both graphs; assert SnapshotDeveloperStore before/after equality. Cover every generated local credential.
 
 ## AspireTestHost
 
@@ -85,25 +69,20 @@ using Test.Support.Hosting;
 namespace Test.Aspire;
 
 /// <summary>
-/// Lazy assembly-scoped fixture that starts the full Aspire AppHost graph for the resolved lane (NonAzure
-/// unless {APP}_LANE=Azure) the first time a mesh test class calls <see cref="EnsureStartedAsync"/> from
-/// <c>[ClassInitialize]</c>. Mesh tier (Aspire.Hosting.Testing) - the only tier that exercises the full
-/// service mesh, which no lighter tier reproduces. Teardown runs once via
-/// <c>AspireMeshLifecycle.[AssemblyCleanup]</c>. The package AspireTestHostContext owns the Docker
-/// preflight, cumulative startup deadline, named waits, diagnostics, and bounded cleanup.
+/// Lazy assembly-scoped graph for the resolved lane, started by mesh ClassInitialize and
+/// disposed by AspireMeshLifecycle. AspireTestHostContext owns preflight, budget, waits and cleanup.
 /// </summary>
 internal static class AspireTestHost
 {
     /// <summary>
-    /// Internal diagnostic switch (NOT a test-selection opt-in). Resource logging is off by default to keep
-    /// TRX output readable; set <c>{APP}_ASPIRE_RESOURCE_LOGGING=true</c> only while diagnosing a startup or
-    /// routing failure. Document it under troubleshooting, never in the normal test opt-in surface.
+    /// Diagnostic-only resource logging, default off; document under troubleshooting.
     /// </summary>
     internal const string ResourceLoggingEnvironmentVariable = "{APP}_ASPIRE_RESOURCE_LOGGING";
 
     /// <summary>Guards the lazy single-start so concurrent <c>[ClassInitialize]</c> calls boot the graph once.</summary>
     private static readonly SemaphoreSlim Gate = new(1, 1);
 
+    private static IDisposable? _secrets;
     private static EnvironmentVariableScope? _environment;
     private static AspireTestHostContext? _hostContext;
     internal static string ConnectionString = null!;
@@ -116,8 +95,7 @@ internal static class AspireTestHost
     internal static DistributedApplication? AspireApp { get; private set; }
 
     /// <summary>
-    /// Starts the Aspire graph on first call and returns immediately afterwards. Mesh test classes call this
-    /// from <c>[ClassInitialize]</c> so the ~60-90 s boot is paid only when a mesh test runs.
+    /// Starts the graph once, lazily from mesh ClassInitialize.
     /// </summary>
     internal static async Task EnsureStartedAsync(TestContext context)
     {
@@ -173,11 +151,13 @@ internal static class AspireTestHost
         // AppHost.cs reads these via Environment.GetEnvironmentVariable, so they must be process env vars.
         _environment = new EnvironmentVariableScope()
             .Set("{APP}_ASPIRE_TESTING", "true");
+        _secrets = AspireTestSecrets.IsolateStore(_environment);
 
         if (!TestEnvironment.IsFalse("{APP}_RUN_FUNCTIONS_TESTS") && EnsureFuncToolAvailable())
             _environment.Set("{APP}_INCLUDE_FUNCTIONS", "true");
 
         var appHostProgramType = Type.GetType("Program, AppHost", throwOnError: true)!;
+        var developerStoreBefore = AspireTestSecrets.SnapshotDeveloperStore(appHostProgramType);
 
         var builder = await hostContext.RunStartupStepAsync(
             "create Aspire mesh test host",
@@ -202,6 +182,7 @@ internal static class AspireTestHost
         AspireApp = await hostContext.RunStartupStepAsync("build Aspire mesh test host", token => builder.BuildAsync(token), ct);
         hostContext.Attach(AspireApp);
         await hostContext.RunStartupStepAsync("start Aspire mesh test host", token => AspireApp.StartAsync(token), ct);
+        Assert.IsTrue(developerStoreBefore == AspireTestSecrets.SnapshotDeveloperStore(appHostProgramType));
 
         await hostContext.WaitForResourceHealthyAsync("{app}db", ct);
 
@@ -226,6 +207,8 @@ internal static class AspireTestHost
             _hostContext = null;
             _environment?.Dispose();
             _environment = null;
+            _secrets?.Dispose();
+            _secrets = null;
         }
     }
 
@@ -254,10 +237,7 @@ internal static class AspireTestHost
 namespace Test.Aspire;
 
 /// <summary>
-/// Assembly lifecycle for the mesh tier. The graph is started lazily by
-/// <c>AspireTestHost.EnsureStartedAsync</c> from each mesh test class's <c>[ClassInitialize]</c>, so the
-/// <c>[AssemblyInitialize]</c> here is intentionally a no-op. <c>[AssemblyCleanup]</c> stops and disposes
-/// the graph exactly once, regardless of which mesh class warmed it up.
+/// No-op initialization; cleanup stops and disposes the lazy graph once.
 /// </summary>
 [TestClass]
 public class AspireMeshLifecycle
@@ -278,12 +258,12 @@ public class AspireMeshLifecycle
 
 ### Aspire fixture non-negotiables
 
-The shared rules - lazy single start, `Parameters:*` via `configureBuilder.hostSettings.Configuration`, scoped env vars, one startup deadline, health before use, bounded cleanup, the distinct `Aspire` category - are owned by [../skills/testing.md](../skills/testing.md) section Aspire Test Host (recipe) and its One Startup Budget. This fixture adds:
+The shared rules - lazy single start, `Parameters:*` via `configureBuilder.hostSettings.Configuration`, scoped env vars and secrets store, one startup deadline, health before use, bounded cleanup, the distinct `Aspire` category - are owned by [../skills/testing.md](../skills/testing.md) section Aspire Test Host (recipe) and its One Startup Budget. This fixture adds:
 
 1. **Graph choices are baked in.** `{APP}_ASPIRE_TESTING`, `{APP}_INCLUDE_FUNCTIONS`, and the lane are read at graph construction, so they cannot be re-flipped per test; never add an explicitly opted-out Functions/UI resource. A test that needs a different provider/config builds its own isolated graph (see [ai-integration.md](../skills/ai-integration.md) section Deciding the Live Lane).
 2. **`{APP}_ASPIRE_STARTUP_TIMEOUT_SECONDS`** defaults to 900 s and is read once when the context starts.
 3. **Default-on, narrow inconclusive boundary for required mesh infrastructure** - honour `{APP}_RUN_ASPIRE_TESTS=false` and failed Docker preflight with precise `Assert.Inconclusive` messages. Docker success means AppHost/container/create/build/start/readiness failures are red after state diagnostics. Fast CI lanes set the explicit opt-out when they intentionally exclude the tier. Optional Azure `LiveAI` uses the pre-host eligibility exception owned by [../skills/ai-integration.md](../skills/ai-integration.md).
-4. **Test containers are ephemeral; the SDK owns teardown.** The AppHost gates `ContainerLifetime.Persistent` + `WithDataVolume` on `!IsAspireTesting()` (see [../skills/aspire.md](../skills/aspire.md), Rules), so the graph this fixture boots uses **ephemeral** containers. `AspireApp.StopAsync()`/`DisposeAsync()` in `AspireTestHost.StopAsync` removes **exactly** the containers this run started. **Never** add a `docker rm` sweep filtered by image, name prefix, or the generic `com.microsoft.dotnet.aspire.container.name` label - that deletes other projects' and sessions' containers, including intentional persistent stacks. The mesh tier needs no Docker cleanup beyond `DisposeAsync`.
+4. **Ephemeral test containers:** gate `ContainerLifetime.Persistent` + `WithDataVolume` on `!IsAspireTesting()` ([aspire.md](../skills/aspire.md#parameter-resolution-and-credential-management)). SDK stop/disposal removes this run's containers. Never sweep via `docker rm` by image, name prefix or `com.microsoft.dotnet.aspire.container.name` label; other sessions' containers may match.
 
 When Functions is in the graph, its project must override the Functions SDK's relative `RunWorkingDirectory` with an absolute path per [../skills/function-app.md](../skills/function-app.md) section Make the local Functions run directory absolute. Do not call `WithWorkingDirectory(...)` on `AzureFunctionsProjectResource`; that extension only supports executable resources. A Running resource whose proxy returns 500 because Core Tools never bound its port is a host startup failure, not an inconclusive prerequisite gap.
 
@@ -480,7 +460,7 @@ RabbitMQ replay and malformed-body handling are proven in the component tier (`R
 - [ ] `Test.Aspire` references `AppHost` and `Aspire.Hosting.Testing`; it is registered in the solution.
 - [ ] `AspireTestHost` (named for what it wraps) is lazy (`EnsureStartedAsync` + `SemaphoreSlim`) and called from every mesh class's `[ClassInitialize]`; `AspireMeshLifecycle.[AssemblyCleanup]` stops/disposes the graph once within one bounded deadline.
 - [ ] Mesh and Playwright/WasmUI adapters construct the package `AspireTestHostContext`; no generated code duplicates Docker probing, deadlines, state dumps, or cleanup.
-- [ ] `Parameters:*` passed via `configureBuilder.hostSettings.Configuration`; env vars scoped + restored.
+- [ ] `Parameters:*` passed via `configureBuilder.hostSettings.Configuration`; env vars and secrets scoped + restored.
 - [ ] Multi-resource pipeline tests assert against the **downstream persistent effect** (inbox, audit, or projection row), not the bus/queue; lane-specific classes call `RequireLaneOrInconclusive`.
 - [ ] Every mesh test carries `[TestCategory("Aspire")]` (not `Integration`); `--filter TestCategory=Integration` boots **no** graph.
 - [ ] Mesh classification follows the testing.md prerequisite rule: opt-out, failed Docker preflight, or a missing tool is inconclusive with its enabling command; AppHost/container/start/readiness failures dump diagnostics and fail.
