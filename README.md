@@ -12,7 +12,7 @@ Clone this repo then run the install script to copy the instruction files into a
 
 Each harness has a project-memory file (auto-loaded on session start) and, where supported, a scoped command/agent picker. `AGENTS.md` is the single source of truth: CLI agents and GitHub Copilot agent surfaces read it natively, and `CLAUDE.md` is an `@AGENTS.md` import stub that delivers the same content to Claude Code. `.github/copilot-instructions.md` remains a thin stub for older Copilot clients and non-agent surfaces. The installer writes all three so any agent that opens the repo finds its native entrypoint.
 
-These files are two-region by design. The **installer-managed block** (inside `<!-- ai-scaffold: start --> ... <!-- ai-scaffold: end -->` markers) stays minimal and durable: in `AGENTS.md`, a vertical-slice pointer, a single demoted full-scaffold/adopt pointer, and a conditional graphify block that activates only when `graphify-out/graph.json` exists; in `CLAUDE.md`, just the `@AGENTS.md` import. **App-specific guidance** (app purpose, layering, build/test/run, pointers to `.scaffold/` docs) is authored *outside* the markers in `AGENTS.md` at scaffold completion - see [support/final-scaffold-checklist.md](support/final-scaffold-checklist.md) section Finalize Harness Entrypoints - and is preserved across re-installs. Scaffold/adopt are one-time bootstrap events, so they are demoted out of the always-loaded surface rather than kept prominent; the `.instructions/` payload and scoped commands/agents still ship for when they are needed.
+These files are two-region by design. The **installer-managed block** (inside `<!-- ai-scaffold: start --> ... <!-- ai-scaffold: end -->` markers) stays minimal and durable: in `AGENTS.md`, a vertical-slice pointer, a single demoted full-scaffold/adopt pointer, and a conditional Finding code section; in `CLAUDE.md`, just the `@AGENTS.md` import. **App-specific guidance** (app purpose, layering, build/test/run, pointers to `.scaffold/` docs) is authored *outside* the markers in `AGENTS.md` at scaffold completion - see [support/final-scaffold-checklist.md](support/final-scaffold-checklist.md) section Finalize Harness Entrypoints - and is preserved across re-installs. Scaffold/adopt are one-time bootstrap events, so they are demoted out of the always-loaded surface rather than kept prominent; the `.instructions/` payload and scoped commands/agents still ship for when they are needed.
 
 | Harness | Project-memory file | Scoped command/agent picker | Full scaffold | Vertical slice | Brownfield adoption |
 |---|---|---|---|---|---|
@@ -388,17 +388,9 @@ Phase 2 defaults to one `NonAzure` lane (PostgreSQL, RabbitMQ, S3-compatible obj
 
 For copy-paste phase prompts, see [support/prompt-catalog.md](support/prompt-catalog.md). The catalog is a convenience layer for engineers; [START-AI.md](START-AI.md) remains the canonical operational bootstrap for AI execution.
 
-## Context Tooling
+## Finding Code
 
-This scaffold can use optional context-optimization tools ([rtk](https://github.com/rtk-ai/rtk),
-[graphify](https://github.com/safishamsi/graphify)) to cut token cost in AI sessions. They are a separate concern from the scaffold itself - machine and
-operator setup, not part of any app's payload, and not required to scaffold or run an app.
-
-Setup, installation, and per-tool details are operator/machine concerns managed separately
-and are out of scope for this instruction set. Within the scaffold, the only context-tooling
-guidance that matters is the optional per-repo graphify layer choice and material-change refresh timing,
-in [support/context-tooling.md](support/context-tooling.md) (reached per repo via a pointer in
-[START-AI.md](START-AI.md)).
+Every scaffolded app has a tracked code map. See [support/context-tooling.md](support/context-tooling.md) for the map and optional-tool contract.
 
 ## Operational References
 

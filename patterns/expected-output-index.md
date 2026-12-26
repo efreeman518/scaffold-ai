@@ -87,7 +87,7 @@ Default scaffold and TaskFlow reference app keep DTOs and mappers in `Applicatio
 | Aspire (mesh) - lazy host + lifecycle | `tests/Test.Aspire/AspireTestHost.cs` (lazy `EnsureStartedAsync`), `AspireMeshLifecycle.cs` (`[AssemblyCleanup]`) |
 | Aspire (mesh) - outbox mesh | `tests/Test.Aspire/OutboxMeshTests.cs` |
 | Aspire (mesh) - audit pipelines | `tests/Test.Aspire/ApiAuditPipelineTests.cs`, `FunctionAuditPipelineTests.cs` *(Azure arm)* |
-| Architecture | `tests/Test.Architecture/*DependencyTests.cs`, `CqrsArchitectureTests.cs` *(when applicationStyle: cqrs or switch)* |
+| Architecture (code map guard in every profile) | `tests/Test.Architecture/CodeMapTests.cs`, `tests/Test.Architecture/*DependencyTests.cs` *(when layering rules enabled)*, `CqrsArchitectureTests.cs` *(when applicationStyle: cqrs or switch)* |
 | Playwright UI | `tests/Test.PlaywrightUI/Pages/{Entity}CrudTests.cs` (browser; runs against hosted stack) |
 | Mobile UI smoke | `tests/Test.Mobile/run-mobile-tests.ps1`, `tests/Test.Mobile/*` (MSTest + Appium; opt-in Android/iOS native launch checks) *(when Uno mobile native testing is enabled)* |
 | Load | `tests/Test.Load/{Entity}LoadTests.cs` |

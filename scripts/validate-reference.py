@@ -82,11 +82,6 @@ CONDITIONAL_EVIDENCE: tuple[
         ((".github/workflows/ci.yml", "Test.PlaywrightUI"),),
         (),
     ),
-    (
-        ({"includeArchitectureTests": True},),
-        (),
-        ("tests/Test.Architecture/Test.Architecture.csproj",),
-    ),
     (({"includeE2ETests": True},), (), ("tests/Test.E2E/Test.E2E.csproj",)),
     (({"includeLoadTests": True},), (), ("tests/Test.Load/Test.Load.csproj",)),
     (({"includeBenchmarkTests": True},), (), ("tests/Test.Benchmarks/Test.Benchmarks.csproj",)),
@@ -189,6 +184,9 @@ ALWAYS_PATHS: tuple[str, ...] = (
     "tests/Test.Unit/Test.Unit.csproj",
     "tests/Test.Endpoints/Test.Endpoints.csproj",
     "tests/Test.Integration/Test.Integration.csproj",
+    "tests/Test.Architecture/Test.Architecture.csproj",
+    "tests/Test.Architecture/CodeMapTests.cs",
+    "docs/code-map/README.md",
 )
 
 

@@ -43,7 +43,7 @@ Follow `solution-structure.md` exactly:
 - Production project folders under `src/`; test project folders under sibling `tests/`
 - All `.csproj` files per the canonical layout
 - Project references wired per the dependency direction contract
-- Test projects per `testingProfile` ([../skills/testing.md](../skills/testing.md#profiles) Profiles) + capability flags (its Capability-Gated Test Tiers table)
+- Test projects per `testingProfile` ([../skills/testing.md](../skills/testing.md#profiles) Profiles) + capability flags (its Capability-Gated Test Tiers table). If 5d is skipped, create the architecture guard per [../support/context-tooling.md](../support/context-tooling.md).
 
 ### 2. Contracts (Per Entity)
 
@@ -320,7 +320,9 @@ dotnet build
 dotnet test --filter "TestCategory=Unit|TestCategory=Endpoint"
 ```
 
-The entire solution - including all test projects - must compile successfully. `dotnet restore` must succeed against the configured private feed (with `NUGET_AUTH_TOKEN` set). At Phase 4, the only tests present are the trivially-passing shells emitted alongside the contract - they must all pass (no project should fail to discover tests, fail to assembly-init, or leave the runner red). Populate external-infrastructure tests (`Integration`, `E2E`, Aspire) only when their dependency contract is wired; do not generate ignored or broadly inconclusive placeholders.
+When 5d is skipped, also run `dotnet test tests/Test.Architecture` and verify the code map guard is discovered and passes.
+
+The entire solution - including all test projects - must compile successfully. `dotnet restore` must succeed against the configured private feed (with `NUGET_AUTH_TOKEN` set). At Phase 4, tests other than the code map guard are trivially-passing shells emitted alongside the contract - they must all pass (no project should fail to discover tests, fail to assembly-init, or leave the runner red). Populate external-infrastructure tests (`Integration`, `E2E`, Aspire) only when their dependency contract is wired; do not generate ignored or broadly inconclusive placeholders.
 
 Developer reviews the scaffolded shape against the verification checklist below.
 
@@ -346,7 +348,7 @@ Developer reviews the scaffolded shape against the verification checklist below.
 - **No service implementations** - only interfaces + no-op stubs (Phase 5b)
 - **No API endpoints** - endpoint classes are Phase 5b
 - **No mapper implementations** - mappers are Phase 5b
-- **No test methods** - test projects exist but are empty (Phase 5a/5b write tests)
+- **No test methods except the code map guard when 5d is skipped (create its initial index at the same time)** - Phase 5a/5b write implementation tests
 
 ---
 
@@ -365,6 +367,7 @@ Developer reviews the scaffolded shape against the verification checklist below.
 - [ ] No local reimplementation of `<packagePrefix>.*` shared base types into application/domain/host layers (they live in feed packages or `src/Packages/<packagePrefix>.*` only)
 - [ ] `dotnet restore` exits 0. For `feed`/`hybrid`: `NUGET_AUTH_TOKEN` is set and all feed-supplied `<packagePrefix>.*` packages resolve. For `local`/`hybrid`: every layer in `localPackageLayers` exists as a project under `src/Packages/<packagePrefix>.<Layer>` and is referenced via `<ProjectReference>`
 - [ ] `dotnet test --filter "TestCategory=Unit|TestCategory=Endpoint"` exits 0 (Phase 4 shells must pass - no red, no aborted assemblies)
+- [ ] When 5d is skipped, `dotnet test tests/Test.Architecture` discovers the code map guard and it passes
 - [ ] Aspire AppHost starts cleanly: `dotnet run --project src/Host/Aspire/AppHost` reaches `Application started` for every registered resource with no exceptions in the dashboard, and both `/healthz/live` and `/healthz/ready` return 200 on every API/server host that exposes probes. UI resources without probes pass when their root URL renders without exception. Stub-mode external deps (`emulator`, `lazy-optional`, `no-op stub`, `deployment-only`) are acceptable; live cloud auth is not required.
 - [ ] Developer reviews the scaffolded shape against the items above
 - [ ] Token placeholders follow [placeholder-tokens.md](placeholder-tokens.md)

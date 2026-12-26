@@ -9,9 +9,9 @@
 
 ---
 
-## Architecture Tests (EF.Testing.Architecture)
+## Architecture Tests (EF.Testing.Architecture when layering enabled)
 
-`Test.Architecture` references EF.Testing and EF.Testing.Architecture. Every rule returns an `ArchitectureRuleResult`; assert `result.IsSuccessful` with `result.ToString()` as the message, which lists each violation. A rule whose scope selects no type reports `no types matched`, so a renamed namespace fails instead of passing.
+When layering rules are enabled, `Test.Architecture` references EF.Testing and EF.Testing.Architecture. Every rule returns an `ArchitectureRuleResult`; assert `result.IsSuccessful` with `result.ToString()` as the message, which lists each violation. A rule whose scope selects no type reports `no types matched`, so a renamed namespace fails instead of passing.
 
 ### File: `tests/Test.Architecture/BaseTest.cs`
 
@@ -61,6 +61,122 @@ public class ApplicationDependencyTests : BaseTest
 ```
 
 Other rules from the same package: `ConstructorRules.MustNotInject` (forbidden constructor dependencies), `MethodCallRules.MustNotCall(assembly, typeFullName, methodName, exemptTypes)` (IL call scan that already walks async state machines and closures), `SourceRules.NoBlockingWaits` and `SourceRules.OnePublicTypePerFile` over `SourceFiles.Enumerate(Path.Combine(RepositoryRoot.Find(), "src"))`, and `JsonContextRules.MustResolve` for source-generated JSON completeness. Pair every allow-list with `SourceRules.StaleAllowListEntries` so an entry the detector no longer flags fails the build. A rule the package cannot express (for example "call `SaveChangesAsync` only with `OptimisticConcurrencyWinner.Throw`") reads IL with Mono.Cecil, recurses into nested compiler-generated types, and ships with an async positive control the rule must report. The Throw-policy rule scans every assembly that saves (Application services and CQRS handlers, Infrastructure repositories, scheduler and worker hosts), not only Application.
+
+### Code Map Guard
+
+File: `tests/Test.Architecture/CodeMapTests.cs`. Format, timing and CI wiring: [../support/context-tooling.md](../support/context-tooling.md). Use only MSTest and the standard library for this guard.
+
+```csharp
+using System.Text.RegularExpressions;
+
+namespace Test.Architecture;
+
+/// <summary>
+/// Checks code-map file references, index coverage and size in the fast architecture tier.
+/// Keeps navigation current when files move or are removed.
+/// Bare names must be unique across the repository.
+/// </summary>
+[TestClass]
+[TestCategory("Architecture")]
+public sealed partial class CodeMapTests
+{
+    [GeneratedRegex(@"`([^`\r\n]+)`|\[[^\]\r\n]+\]\(((?:[^()\r\n]|\([^()\r\n]*\))+)\)")]
+    private static partial Regex Reference();
+
+    [GeneratedRegex(@"^(?!.*[*?])(?:.*[/\\])?(?:Dockerfile|\.(?:editorconfig|gitignore|gitattributes|gitmodules|dockerignore|npmrc|runsettings)|[^/\\]+\.(?:cs|csproj|sln|slnx|razor|cshtml|xaml|ts|tsx|js|css|html|json|yml|yaml|md|ps1|py|sh|sql|props|targets|bicep|config|runsettings|mmd|svg))$")]
+    private static partial Regex FileName();
+
+    [GeneratedRegex(@"^(?:[/\\]|[A-Za-z]:)")]
+    private static partial Regex RootedPath();
+
+    [TestMethod]
+    public void CodeMap_ReferencesAndIndex_AreCurrent()
+    {
+        const string index = "docs/code-map/README.md";
+        var root = FindRoot();
+        var map = Path.Combine(root, "docs", "code-map");
+        var files = RepositoryFiles(root).ToHashSet(StringComparer.Ordinal);
+        Assert.Contains(index, files, "Missing code map index");
+
+        var names = files.ToLookup(Path.GetFileName, StringComparer.Ordinal);
+        var topics = files.Where(path => path.StartsWith("docs/code-map/", StringComparison.Ordinal));
+        var indexed = new HashSet<string>(StringComparer.Ordinal);
+        var references = 0;
+
+        foreach (var topic in topics)
+        {
+            var topicPath = Path.GetFullPath(topic, root);
+            Assert.AreEqual(map, Path.GetDirectoryName(topicPath), "Keep the code map flat");
+            Assert.IsLessThanOrEqualTo(30L * 1024, new FileInfo(topicPath).Length, $"Oversized map file: {topic}");
+            var text = File.ReadAllText(topicPath);
+            foreach (Match match in Reference().Matches(text))
+            {
+                var isLink = match.Groups[2].Success;
+                var reference = isLink ? Uri.UnescapeDataString(match.Groups[2].Value) : match.Groups[1].Value;
+                if (!isLink && !FileName().IsMatch(reference))
+                    continue;
+                Assert.IsFalse(RootedPath().IsMatch(reference), $"{topic}: rooted path {reference}");
+                if (Uri.TryCreate(reference, UriKind.Absolute, out _))
+                    continue;
+
+                if (isLink)
+                {
+                    reference = Path.GetRelativePath(root, Path.GetFullPath(reference, map))
+                        .Replace(Path.DirectorySeparatorChar, '/').TrimEnd('/');
+                    if (topic == index)
+                        indexed.Add(reference);
+                    if (files.Any(file => file.StartsWith(reference + "/", StringComparison.Ordinal)))
+                        continue;
+                }
+
+                Assert.IsTrue(files.Contains(reference) || (!isLink && !reference.Contains('/') && names[reference].Count() == 1),
+                    $"{topic}: missing or ambiguous path {reference}");
+                references++;
+            }
+        }
+
+        foreach (var topic in topics.Where(topic => topic != index))
+            Assert.Contains(topic, indexed, $"Index omits {topic}");
+
+        Assert.IsGreaterThan(0, references, "Code map contains no checked file references");
+    }
+
+    private static string FindRoot()
+    {
+        for (DirectoryInfo? directory = new DirectoryInfo(AppContext.BaseDirectory); directory != null; directory = directory.Parent)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "docs", "code-map", "README.md")) ||
+                Path.Exists(Path.Combine(directory.FullName, ".git")))
+                return directory.FullName;
+        }
+
+        throw new DirectoryNotFoundException("Repository root not found");
+    }
+
+    private static IEnumerable<string> RepositoryFiles(string root)
+    {
+        var excluded = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "bin", "obj", "node_modules", ".git", ".tmp", "TestResults", ".vs"
+        };
+        var directories = new Stack<string>();
+        directories.Push(root);
+        while (directories.TryPop(out var directory))
+        {
+            foreach (var file in Directory.EnumerateFiles(directory))
+                yield return Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/');
+
+            foreach (var child in Directory.EnumerateDirectories(directory))
+            {
+                if (!excluded.Contains(Path.GetFileName(child)) &&
+                    !File.GetAttributes(child).HasFlag(FileAttributes.ReparsePoint))
+                    directories.Push(child);
+            }
+        }
+    }
+}
+```
+
 ### File: `tests/Test.Architecture/AggregateBoundaryTests.cs` (GR-15)
 
 Enforces the aggregate boundary: an **owned child** (1:N owned entity or M:N junction with no life outside its root - e.g. a comment or checklist item on a task, or the join entity) gets **no** standalone Create/Update/Delete CQRS command/handler, no transactional repository contract, and no write method on its read service. This is the automated gate behind [../skills/domain-model.md](../skills/domain-model.md) section Aggregate Roots vs Internal Children - it catches the anemic-child anti-pattern (a `Create{Child}Handler` that never loads its root) that prose alone does not.

@@ -23,6 +23,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -469,7 +470,7 @@ class WorkflowStateContractTests(unittest.TestCase):
         self.assertIn("| final-validation | complete", handoff)
         self.assertIn("sets `currentSubPhase: final-validation`", (REPO_ROOT / "ai" / "SKILL.md").read_text(encoding="utf-8"))
         router = (REPO_ROOT / "START-AI.md").read_text(encoding="utf-8")
-        self.assertRegex(router, r"`currentSubPhase: final-validation` loads only `support/final-scaffold-checklist\.md`")
+        self.assertRegex(router, r"`currentSubPhase: final-validation` loads `support/final-scaffold-checklist\.md` and its code-map owner `support/context-tooling\.md`")
         # The checklist runs in that session alone, never inside the final sub-phase.
         for rel in ("ai/SKILL.md", "support/HANDOFF.md", "support/execution-gates.md", "support/golden-path-sample.md"):
             self.assertNotRegex((REPO_ROOT / rel).read_text(encoding="utf-8"), r"(final|all) enabled Phase 5 sub-phase", rel)
@@ -887,18 +888,45 @@ class ValidatorHelperTests(unittest.TestCase):
             root = Path(tmp)
             self._make_deployment_hardening_contract_root(root)
             context = root / "support" / "context-tooling.md"
-            context.write_text(
-                context.read_text(encoding="utf-8").replace(
-                    "never installs, enables, or requires RTK",
-                    "installs RTK",
-                ),
-                encoding="utf-8",
-            )
-            with mock.patch.object(validator, "INSTRUCTIONS_ROOT", root):
-                findings = validator.Findings()
-                validator.check_deployment_hardening_contract(findings)
+            original = context.read_text(encoding="utf-8")
+            for policy in (
+                "never installs, enables, or requires RTK",
+                "A PR adding, moving or removing anything the map describes",
+            ):
+                with self.subTest(policy=policy):
+                    context.write_text(original.replace(policy, ""), encoding="utf-8")
+                    with mock.patch.object(validator, "INSTRUCTIONS_ROOT", root):
+                        findings = validator.Findings()
+                        validator.check_deployment_hardening_contract(findings)
+                    self.assertTrue(any(policy in message for _, message in findings.errors))
 
-            self.assertTrue(any("never installs" in message for _, message in findings.errors))
+    def test_code_map_guard_reference_patterns(self):
+        template = (REPO_ROOT / "templates" / "test-templates-quality.md").read_text(encoding="utf-8")
+        guard = template.split("### Code Map Guard", 1)[1].split("```csharp", 1)[1].split("```", 1)[0]
+        spans, names, rooted = map(re.compile, re.findall(r'GeneratedRegex\(@"([^"]+)"', guard))
+        references = [
+            "Dockerfile", ".editorconfig", "App.sln", "src/Name + @.bicep",
+            "nuget.config", ".runsettings", "topic.mmd", "image.svg",
+        ]
+        for reference in references:
+            with self.subTest(reference=reference):
+                self.assertEqual(spans.fullmatch(f"`{reference}`").group(1), reference)
+                self.assertIsNotNone(names.search(reference))
+        for non_file in ("System.Text.Json", ".NET", ".github", ".cs", "*.cs", "src/*.cs"):
+            with self.subTest(non_file=non_file):
+                self.assertIsNone(names.search(non_file))
+        for path in ("/docs/missing.md", r"C:\docs\missing.md", r"\docs\missing.md"):
+            with self.subTest(path=path):
+                self.assertIsNotNone(names.search(path))
+                self.assertIsNotNone(rooted.search(path))
+        self.assertIsNone(rooted.search("https://example.com/file.md"))
+        code = spans.fullmatch("`handlers[key](ctx)`")
+        self.assertIsNone(names.search(code.group(1)))
+        self.assertIsNone(code.group(2))
+        link = spans.fullmatch("[File](../Name%20with%20spaces.cs)")
+        self.assertEqual(link.group(2), "../Name%20with%20spaces.cs")
+        link = spans.fullmatch("[File](../src/Report(Annual).cs)")
+        self.assertEqual(link.group(2), "../src/Report(Annual).cs")
 
     def test_estimate_unique_tokens_deduplicates_across_loadset_groups(self):
         with tempfile.TemporaryDirectory(prefix="tooling-loadset-") as tmp:

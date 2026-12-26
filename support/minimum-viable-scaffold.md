@@ -161,14 +161,14 @@ Paste the Phase 4 prompt from [prompt-catalog.md](prompt-catalog.md), then appen
 
 ```text
 MVS scope: api-only. Skip projects for Gateway, Function App, Uno/Blazor/React UI, Scheduler.
-Expected solution: Aspire AppHost, API host, Application/Domain/Infrastructure projects, Test.Support, Test.Unit, Test.Endpoints, Test.Integration (database fixture only).
+Expected solution: Aspire AppHost, API host, Application/Domain/Infrastructure projects, Test.Support, Test.Unit, Test.Endpoints, Test.Integration (database fixture only), Test.Architecture (code map guard per .instructions/support/context-tooling.md).
 ```
 
-**Done when:** `dotnet build` is green and the solution contains the AppHost, API host, Application/Domain/Infrastructure projects, the four test projects (`Test.Integration` holds the repository search tests of the `minimal` profile), and any `src/Packages/<packagePrefix>.*` projects required by `packageStrategy`. No optional hosts.
+**Done when:** `dotnet build` is green and the solution contains the AppHost, API host, Application/Domain/Infrastructure projects, the five test projects (`Test.Integration` holds the repository search tests of the `minimal` profile), and any `src/Packages/<packagePrefix>.*` projects required by `packageStrategy`. No optional hosts.
 
 ### Phase 5 - Implementation (5a + 5b only for MVS)
 
-MVS skips 5c (no optional hosts), 5d (no architecture/load/benchmark gates beyond `minimal` profile), and 5e (auth stays in scaffold mode; no AI services).
+MVS skips 5c (no optional hosts), 5d (no layering/load/benchmark gates beyond `minimal` profile), and 5e (auth stays in scaffold mode; no AI services).
 
 #### 5a - Foundation (TDD)
 
@@ -205,6 +205,7 @@ Run from the solution root:
 ```powershell
 dotnet build
 dotnet test --filter "TestCategory=Unit|TestCategory=Endpoint"
+dotnet test tests/Test.Architecture --filter "TestCategory=Architecture"
 dotnet test tests/Test.Integration --filter "TestCategory=Integration"   # repository search and paging on the real database; Inconclusive without a container runtime
 dotnet run --project src\Host\Aspire\AppHost
 # Discover the API URL in the Aspire dashboard, then use it from another shell:

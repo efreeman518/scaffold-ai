@@ -195,7 +195,7 @@ dotnet ef migrations add Add{Entity} --project src/Infrastructure/{Project}.Infr
 | `tests/Test.Integration/{Entity}RepositoryIntegrationTests.cs` | [test-templates-integration.md](../templates/test-templates-integration.md) | all (search and paging rows); balanced+ (other rows) |
 | `tests/Test.Integration/DomainEventPipelineTests.cs` (per projected entity); `RelationalAuditLogRepositoryTests.cs` (once per solution, not per entity) | [test-templates-integration-pipeline.md](../templates/test-templates-integration-pipeline.md) | comprehensive, where the entity takes part in the audit or projection pipeline |
 | `tests/Test.E2E/{Entity}WorkflowTests.cs` | [test-templates-e2e.md](../templates/test-templates-e2e.md) | where `Test.E2E` is generated |
-| `tests/Test.Architecture/` updates | [test-templates-quality.md](../templates/test-templates-quality.md) | balanced+ |
+| `tests/Test.Architecture/` updates | [test-templates-quality.md](../templates/test-templates-quality.md) | all (guard; layering rules when enabled) |
 
 ### Required Test Gate by Profile
 
@@ -276,6 +276,7 @@ Registration and routing are proven by the Wiring proof in the Fast Path section
 ### Build and Tests
 
 - [ ] `dotnet build` passes
+- [ ] Create or update the code map and run its guard per [context-tooling.md](context-tooling.md).
 - [ ] `dotnet test --filter "FullyQualifiedName~{Entity}"` passes, then the profile's full gate per [execution-gates.md](execution-gates.md) section Core Loop
 - [ ] One vertical tracer behavior for the slice is covered through a public service contract, endpoint, UI action, or workflow boundary
 - [ ] Endpoint slice reachable in OpenAPI/Scalar when enabled. With the API host running, assert the route is actually published rather than assuming the mapping took effect:

@@ -76,6 +76,7 @@ Exit criteria:
 - [ ] `<packagePrefix>.*` shared base types are consumed from feed packages or `src/Packages/<packagePrefix>.*` projects per `packageStrategy` - never reimplemented in application/domain/host layers
 - [ ] Phase 4 scaffold structure validator passes
 - [ ] **Phase 4 test shells pass:** `dotnet test --filter "TestCategory=Unit|TestCategory=Endpoint"` exits 0 (no assemblies abort in `[AssemblyInitialize]`, no shells throw)
+- [ ] When 5d is skipped, the code map guard is discovered and passes: `dotnet test tests/Test.Architecture`
 
 Commands:
 
@@ -385,7 +386,7 @@ For deployment-only channels (e.g., real Azure Communication Services), record b
 Unit, service, endpoint, and integration tests already exist from Phases 5a/5b/5c. Phase 5d adds quality gate tests and runs a full regression.
 
 **New tests in this phase:**
-- Architecture tests (EF.Testing.Architecture layering rules)
+- Architecture tests (code map guard and initial index per [context-tooling.md](context-tooling.md); EF.Testing.Architecture layering rules when enabled)
 - Load tests (EF.Testing `LoadRunner`, if comprehensive profile)
 - Benchmarks (BenchmarkDotNet, if comprehensive profile)
 - Mutation tests (Stryker.NET, if comprehensive profile)
@@ -402,7 +403,7 @@ Commands:
 dotnet test .\{SolutionName}.slnx --no-build -m:1
 ```
 
-This acceptance command is deliberately unfiltered. `Test.Aspire`, `Test.PlaywrightUI`, and `WasmUI` are resource-heavy and share host/container/build surfaces, so `-m:1` is required. Required-infrastructure explicit opt-outs and Docker-unavailable preflight may be inconclusive; selected-lane startup/readiness failures remain red with diagnostics. Optional LiveAI follows [../skills/ai-integration.md](../skills/ai-integration.md) section Optional Live-Provider Classification.
+The acceptance command is deliberately unfiltered. `Test.Aspire`, `Test.PlaywrightUI`, and `WasmUI` are resource-heavy and share host/container/build surfaces, so `-m:1` is required. Required-infrastructure explicit opt-outs and Docker-unavailable preflight may be inconclusive; selected-lane startup/readiness failures remain red with diagnostics. Optional LiveAI follows [../skills/ai-integration.md](../skills/ai-integration.md) section Optional Live-Provider Classification.
 
 Run mutation test prerequisites from repo root when the project exists:
 
@@ -433,7 +434,7 @@ Pop-Location
 
 Delivery checks:
 - [ ] Full test suite passes (regression - not first-time creation for unit/endpoint/integration)
-- [ ] Architecture tests enforce layering rules
+- [ ] Architecture tests include the code map guard and enforce layering rules when enabled
 - [ ] The IaC command for each declared deployment target succeeds *(if IaC enabled)*
 - [ ] Aspire <-> IaC names/connection strings are aligned
 - [ ] Every configured migration provider has a non-destructive pending-model-change/parity check
@@ -586,4 +587,4 @@ See [OPERATIONS.md](OPERATIONS.md) section Mid-Session Rollback Protocol.
 
 ## Post-Scaffold Smoke Test
 
-In the Final Scaffold Validation session (`currentSubPhase: final-validation`), load [final-scaffold-checklist.md](final-scaffold-checklist.md), run its Required Commands and API Smoke, complete every applicable criterion, and record results in `HANDOFF.md` section Scaffold Acceptance. This file remains the owner for per-sub-phase gates, compiler-warning policy, and vulnerability-audit policy; the final checklist composes them without a second command copy here.
+In the Final Scaffold Validation session (`currentSubPhase: final-validation`), load [final-scaffold-checklist.md](final-scaffold-checklist.md) and [context-tooling.md](context-tooling.md), run its Required Commands and API Smoke, complete every applicable criterion, and record results in `HANDOFF.md` section Scaffold Acceptance. This file remains the owner for per-sub-phase gates, compiler-warning policy, and vulnerability-audit policy; the final checklist composes them without a second command copy here.

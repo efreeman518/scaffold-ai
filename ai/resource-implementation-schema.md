@@ -490,7 +490,7 @@ For AI services selection guidance and agent framework concepts, see [skills/ai-
 | Input | Default |
 |---|---|
 | `testingProfile` | `balanced` |
-| `includeArchitectureTests` | `false` (derived: `balanced`+ enables) |
+| `includeArchitectureTests` (layering rules) | `false` (derived: `balanced`+ enables); code map guard required per [../support/context-tooling.md](../support/context-tooling.md) |
 | `includeE2ETests` | `false` (derived: `comprehensive` enables) |
 | `includeLoadTests` | `false` (derived: `comprehensive` enables) |
 | `includeBenchmarkTests` | `false` (derived: `comprehensive` enables) |
