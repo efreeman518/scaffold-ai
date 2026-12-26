@@ -85,6 +85,7 @@ Default scaffold and TaskFlow reference app keep DTOs and mappers in `Applicatio
 | Integration (component) - RabbitMQ transport | `tests/Test.Integration/RabbitMqTransportTests.cs` *(when messagingProvider: RabbitMq)* |
 | Integration (component) - projection pipeline | `tests/Test.Integration/DomainEventPipelineTests.cs` |
 | Aspire (mesh) - lazy host + lifecycle | `tests/Test.Aspire/AspireTestHost.cs` (lazy `EnsureStartedAsync`), `AspireMeshLifecycle.cs` (`[AssemblyCleanup]`) |
+| Aspire (mesh) - lane topology + credentials | `tests/Test.Aspire/AppHostLaneTopologyTests.cs`, `tests/Test.Support/Hosting/AspireTestSecrets.cs` |
 | Aspire (mesh) - outbox mesh | `tests/Test.Aspire/OutboxMeshTests.cs` |
 | Aspire (mesh) - audit pipelines | `tests/Test.Aspire/ApiAuditPipelineTests.cs`, `FunctionAuditPipelineTests.cs` *(Azure arm)* |
 | Architecture (code map guard in every profile) | `tests/Test.Architecture/CodeMapTests.cs`, `tests/Test.Architecture/*DependencyTests.cs` *(when layering rules enabled)*, `CqrsArchitectureTests.cs` *(when applicationStyle: cqrs or switch)* |

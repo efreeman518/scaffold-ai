@@ -157,7 +157,7 @@ Call `.WithExternalHttpEndpoints()` only on the public surface (typically Gatewa
 
 ### Run-Mode Parameter Placement
 
-The fixed local SQL port and the `sql-password` parameter live INSIDE the `RunAsContainer` / run-mode branch. Creating `AddParameter("sql-password", ...)` there (not at the top level) keeps it out of the publish manifest, so `azd` does not prompt for a SQL password it does not need (Azure SQL uses managed-identity auth - see below). Tests and dev tooling that depend on the fixed `38433` port and `sql-password` parameter still work because both exist in run mode.
+The fixed local SQL port and the `sql-password` parameter live INSIDE the `RunAsContainer` / run-mode branch. Creating `AddParameter("sql-password", ...)` there (not at the top level) keeps it out of the publish manifest, so `azd` does not prompt for a SQL password it does not need (Azure SQL uses managed-identity auth - see below). Dev tooling that depends on the fixed `38433` port and `sql-password` still works because both exist in run mode; tests use dynamic ports.
 
 ### Aspire API Facts
 
@@ -394,7 +394,7 @@ Fixed ports and explorer UIs are **local-dev affordances only**. In test runs:
 - Keep credential parameters out of every AppHost appsettings file. Never put passwords or secret defaults in source. Generate local credentials inside the selected run-mode branch with `AddParameter(name, new GenerateParameterDefault { MinLength = 32, Special = false }, secret: true, persist: true)`. SQL Server also requires `MinLower = 1, MinUpper = 1, MinNumeric = 1`; use lengths 20 and 40 for `s3-access-key` and `s3-secret-key` respectively, both secret and persisted; pass them to the S3 container and consumers via resource references/environment.
 - Aspire persists these values outside the repo, per AppHost and environment. Generate a fresh GUID for each AppHost `UserSecretsId` and every launch profile `DOTNET_ENVIRONMENT=Development`. Aspire reads that variable; without it plain `dotnet run` uses Production secrets.
 - Before starting with an existing volume, restore its credential via `aspire secret set Parameters:sql-password --apphost src/Host/Aspire/AppHost` (prompts for the value). Use the corresponding parameter name for PostgreSQL, Redis, RabbitMQ or S3. If lost, delete the named volume (destroys local data). Read credentials for local tools with `aspire secret get Parameters:sql-password --apphost src/Host/Aspire/AppHost`. Never record resolved credentials in handoffs.
-- Every AppHost test builder uses the shared [AspireTestSecrets](../templates/test-templates-aspire.md) helper to isolate Aspire stores and inject random graph credentials, including implicit parameters; verify developer stores stay untouched.
+- Every AppHost test builder uses the shared [AspireTestSecrets](../templates/test-templates-aspire.md) helper to isolate Aspire stores and inject random graph credentials, including implicit parameters. The mesh fixture and topology test verify that the developer store stays untouched.
 - A decoded key (AES/HMAC/Data Protection) requires the correct number of random bytes, base64-encoded, from the secret store. Test its decoded length.
 - **Gate persistent lifetime + data volume on `!IsAspireTesting()`.** Apply `.WithLifetime(ContainerLifetime.Persistent)` and `.WithDataVolume(...)` only in local `dotnet run` (canonical graph: [../patterns/infrastructure-wiring.md](../patterns/infrastructure-wiring.md) section Aspire Resource Wiring). Under `IsAspireTesting()` the container must stay **ephemeral** so that `DistributedApplication.DisposeAsync()` in the mesh fixture's teardown removes exactly the containers that run started - no machine-wide cleanup, no leaked SQL/Redis container holding a port, and no risk to another project's or session's containers. This is what lets the test tier avoid any `docker rm` sweep entirely. Use `IsAspireTesting()` for opt-in resources too ([testing.md](testing.md), Opt-In Graph Scope).
 - **Killing the AppHost process does not stop Docker/Podman containers.** Persistent containers are intentional - clean them up **deliberately, by this project's resource name/volume**, never by a generic Aspire label:
@@ -559,7 +559,7 @@ Only after the applicable checks pass, proceed to `dotnet run`.
 dotnet run --project src/Host/Aspire/AppHost
 ```
 
-If running from CLI without launch profile, set required env vars for dashboard/OTLP endpoints.
+If running from CLI without launch profile, set `DOTNET_ENVIRONMENT=Development` (selects the secrets store) and the env vars for dashboard/OTLP endpoints.
 
 ---
 
@@ -610,7 +610,7 @@ cd src/Host/{Host}.Api
 dotnet run 2>&1
 ```
 
-This bypasses Aspire orchestration and surfaces startup exceptions (DI failures, missing config, migration errors) directly in the console. Fix standalone first, then return to AppHost.
+Supply both DbContext connection strings through the environment, with the password from `aspire secret get`. This bypasses Aspire orchestration and surfaces startup exceptions (DI failures, missing config, migration errors) directly in the console. Fix standalone first, then return to AppHost.
 
 **Common gotcha:** Orphaned `dotnet.exe` processes from prior runs can hold file locks and prevent builds. Stop the one that holds the lock as [../support/troubleshooting.md](../support/troubleshooting.md) says for `MSB3027`.
 

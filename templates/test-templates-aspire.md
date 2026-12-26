@@ -50,7 +50,7 @@ Generate public static `Test.Support.Hosting.AspireTestSecrets` in `tests/Test.S
 
 ## AppHost credential topology test
 
-In `tests/Test.Aspire/AppHostLaneTopologyTests.cs`, resolve every local credential per lane in three unstarted graphs. Clear graph-selection and corresponding `Parameters__` and `Parameters:` env vars; set lane/testing. Use AspireTestSecrets stores: first two share one, third uses another. CreateAsync with args: [], dashboard disabled, without credential injection. Select PasswordParameter from PostgresServerResource, SqlServerServerResource (sql), RedisResource and RabbitMQServerResource; select S3 keys from ParameterResource. BuildAsync, assert each parameter exists, is Secret, has Default and nonempty GetValueAsync. Dispose each graph; assert equal values for shared store, different for separate store, and SnapshotDeveloperStore before/after equality. Never include values in assertions.
+In `tests/Test.Aspire/AppHostLaneTopologyTests.cs`, resolve every credential the AppHost declares, per lane, in three unstarted graphs. Clear graph-selection and corresponding `Parameters__` and `Parameters:` env vars; set lane/testing. Use AspireTestSecrets stores: first two share one, third uses another. CreateAsync with args: [], dashboard disabled, without credential injection. Select PasswordParameter from PostgresServerResource, SqlServerServerResource (sql), RedisResource and RabbitMQServerResource; select S3 keys from ParameterResource. BuildAsync, assert each parameter exists, is Secret, has Default and nonempty GetValueAsync. Dispose each graph; assert equal values for shared store, different for separate store, and SnapshotDeveloperStore before/after equality. Never include values in assertions.
 
 ## AspireTestHost
 
@@ -132,9 +132,8 @@ internal static class AspireTestHost
             }
             catch
             {
-                await _hostContext.DumpResourceDiagnosticsAsync(
-                    ["{app}db", "{app}migrator", "{app}api", "{app}gateway"], CancellationToken.None);
-
+                try { await _hostContext.DumpResourceDiagnosticsAsync(["{app}db", "{app}migrator", "{app}api", "{app}gateway"], CancellationToken.None); }
+                catch (Exception ex) { Console.Error.WriteLine($"Diagnostics failed: {ex.Message}"); }
                 try { await StopAsync(CancellationToken.None); }
                 catch (Exception cleanupException) { Console.Error.WriteLine($"Cleanup also failed: {cleanupException.Message}"); }
                 throw;
