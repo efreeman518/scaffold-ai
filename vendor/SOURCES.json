@@ -1,6 +1,6 @@
 {
   "repository": "efreeman518/workstation",
-  "commit": "cff3190f5de91a2589bcb523bafd84bcf889587b",
+  "commit": "9d76fbb61ea732721c64943c81c894e3f21418e1",
   "files": {
     "vendor/engineering-criteria/SKILL.md": {
       "path": "ai-context-tooling/skills-deploy/skills/common/engineering-criteria/SKILL.md",
@@ -40,7 +40,7 @@
     },
     "vendor/orchestrated-dev/SKILL.md": {
       "path": "ai-context-tooling/skills-portable/orchestrated-dev/SKILL.md",
-      "sha256": "d0344605ef2d8b04f9ebb524c45ebb89c55f609355707cd529e90db8c015894c"
+      "sha256": "680169ca3a3f39735cb4d55f0ae21b23e480ed5efbc88a103529fd32b283ac63"
     }
   }
 }
