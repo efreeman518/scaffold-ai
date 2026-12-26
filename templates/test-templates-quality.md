@@ -60,7 +60,7 @@ public class ApplicationDependencyTests : BaseTest
 }
 ```
 
-Other rules from the same package: `ConstructorRules.MustNotInject` (forbidden constructor dependencies), `MethodCallRules.MustNotCall(assembly, typeFullName, methodName, exemptTypes)` (IL call scan that already walks async state machines and closures), `SourceRules.NoBlockingWaits` and `SourceRules.OnePublicTypePerFile` over `SourceFiles.Enumerate(Path.Combine(RepositoryRoot.Find(), "src"))`, and `JsonContextRules.MustResolve` for source-generated JSON completeness. Pair every allow-list with `SourceRules.StaleAllowListEntries` so an entry the detector no longer flags fails the build. A rule the package cannot express (for example "call `SaveChangesAsync` only with `OptimisticConcurrencyWinner.Throw`") reads IL with Mono.Cecil, recurses into nested compiler-generated types, and ships with an async positive control the rule must report. The Throw-policy rule scans every assembly that saves (Application services and CQRS handlers, Infrastructure repositories, scheduler and worker hosts), not only Application.
+Also use `ConstructorRules.MustNotInject`, `MethodCallRules.MustNotCall(assembly, typeFullName, methodName, exemptTypes)` (includes async state machines and closures), `SourceRules.NoBlockingWaits` and `SourceRules.OnePublicTypePerFile` over `SourceFiles.Enumerate(Path.Combine(RepositoryRoot.Find(), "src"))`, and `JsonContextRules.MustResolve`. Pair every allow-list with `SourceRules.StaleAllowListEntries` so an entry the detector no longer flags fails the build. A rule the package cannot express (for example "call `SaveChangesAsync` only with `OptimisticConcurrencyWinner.Throw`") reads IL with Mono.Cecil, recurses into nested compiler-generated types, and ships with an async positive control the rule must report. The Throw-policy rule scans every assembly that saves (Application services and CQRS handlers, Infrastructure repositories, scheduler and worker hosts), not only Application.
 
 ### Code Map Guard
 
@@ -281,18 +281,20 @@ public sealed class AggregateBoundaryTests : BaseTest
 >
 > **MudBlazor timing:** Always `waitFor` inputs before fill and use 15 s timeout for delete dialogs as defined in [../skills/testing-quality.md](../skills/testing-quality.md) section Hosted Browser UI.
 >
-> **Base URL:** Aspire assigns dynamic ports to UI hosts, especially React/Vite apps. Resolve the base URL at run time via `PlaywrightStackFixture` below - env var when an externally hosted stack is provided, otherwise self-host the AppHost and read the UI resource's actual endpoint. **Never generate a hard-coded URL fallback, and never generate `[Ignore]`d tests pointed at a guessed URL.** Explicit `{APP}_PLAYWRIGHT_TESTS_ENABLED=false` or failed Docker preflight is inconclusive. After Docker succeeds, unresolved named endpoints and AppHost/browser failures dump diagnostics and fail red. A fixture may retry one fresh host only when every named resource is `FailedToStart`, no resource process started, and no exit code or log directory exists; capture that state, retry once, and keep every other failure red. A generic timeout is never enough to retry or become inconclusive. For Uno WASM, also pass the dynamically resolved Gateway endpoint into the app through the test-mode query string so the browser client does not fall back to a fixed dev port.
+> **Base URL:** `PlaywrightStackFixture` selects an external URL or self-hosts AppHost and resolves the UI endpoint. No fixed fallbacks or ignored tests. Opt-out or failed Docker preflight is inconclusive. Otherwise dump diagnostics and fail. Retry once only with documented `FailedToStart` for all resources and no process, exit code or log directory. Pass Gateway endpoint to Uno WASM via the test-mode query string.
 
 ### File: `tests/Test.PlaywrightUI/PlaywrightStackFixture.cs`
 
-When `useAspire: true`, the suite hosts the stack itself with `DistributedApplicationTestingBuilder`, the AppHost reference, and the package `AspireTestHostContext` (EF.IntegrationTesting.Aspire, [test-templates-aspire.md](test-templates-aspire.md)). `{ui-resource}` is the named AppHost resource. An explicit `{APP}_UI_BASE_URL` wins for an externally hosted stack.
+With `useAspire: true`, reference AppHost and EF.IntegrationTesting.Aspire ([test-templates-aspire.md](test-templates-aspire.md)). `{ui-resource}` names the resource; `{APP}_UI_BASE_URL` wins.
 
-Admin UI/API browser suites are thin consumers of this fixture. Do not generate a separate `AdminAspireFixture` with its own Docker probe, timeout, state dump, or cleanup; select the admin resource names/endpoints while reusing the same context.
+Admin UI/API suites reuse this fixture with admin resources/endpoints.
 
 ```csharp
 [TestClass]
 public class PlaywrightStackFixture
 {
+    private static EnvironmentVariableScope? _environment;
+    private static IDisposable? _secrets;
     private static DistributedApplication? _app;
     private static AspireTestHostContext? _hostContext;
 
@@ -324,10 +326,11 @@ public class PlaywrightStackFixture
 
         try
         {
-            Environment.SetEnvironmentVariable("{APP}_ASPIRE_TESTING", "true");
+            _environment = new EnvironmentVariableScope().Set("{APP}_ASPIRE_TESTING", "true");
+            _secrets = Test.Support.Hosting.AspireTestSecrets.IsolateStore(_environment);
             var builder = await _hostContext.RunStartupStepAsync(
                 "create Playwright Aspire test host",
-                token => DistributedApplicationTestingBuilder.CreateAsync(Type.GetType("Program, AppHost", throwOnError: true)!, cancellationToken: token),
+                token => DistributedApplicationTestingBuilder.CreateAsync(Type.GetType("Program, AppHost", throwOnError: true)!, args: [], configureBuilder: Test.Support.Hosting.AspireTestSecrets.Configure, cancellationToken: token),
                 context.CancellationToken);
             _app = await _hostContext.RunStartupStepAsync("build Playwright Aspire test host", token => builder.BuildAsync(token), context.CancellationToken);
             _hostContext.Attach(_app);
@@ -340,22 +343,30 @@ public class PlaywrightStackFixture
         }
         catch
         {
-            await _hostContext.DumpResourceDiagnosticsAsync("{ui-resource}", CancellationToken.None);
+            try { await _hostContext.DumpResourceDiagnosticsAsync("{ui-resource}", CancellationToken.None); }
+            catch (Exception ex) { Console.Error.WriteLine($"Diagnostics failed: {ex.Message}"); }
+            try { await CleanupAsync(CancellationToken.None); }
+            catch (Exception ex) { Console.Error.WriteLine($"Cleanup also failed: {ex.Message}"); }
             throw;
         }
     }
 
     [AssemblyCleanup]
-    public static async Task AssemblyCleanup(TestContext context)
+    public static Task AssemblyCleanup(TestContext context) => CleanupAsync(context.CancellationToken);
+
+    private static async Task CleanupAsync(CancellationToken ct)
     {
         try
         {
             if (_hostContext is not null)
-                await _hostContext.StopAndDisposeAsync(context.CancellationToken);
+                await _hostContext.StopAndDisposeAsync(ct);
         }
         finally
         {
-            Environment.SetEnvironmentVariable("{APP}_ASPIRE_TESTING", null);
+            _environment?.Dispose();
+            _environment = null;
+            _secrets?.Dispose();
+            _secrets = null;
         }
     }
 }

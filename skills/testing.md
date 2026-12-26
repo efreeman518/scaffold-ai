@@ -481,7 +481,7 @@ The Docker/deadline/wait/diagnostic/cleanup mechanics live in [../templates/test
 | [../templates/test-templates-repository.md](../templates/test-templates-repository.md) | 5a | Repository write tests (in-memory unit) |
 | [../templates/test-templates-integration.md](../templates/test-templates-integration.md) | 5a | Component: `TestDatabaseContainer`, `DbContainerFixture` + per-store fixtures + `IntegrationTestSetup`, `{Entity}RepositoryIntegrationTests` |
 | [../templates/test-templates-integration-pipeline.md](../templates/test-templates-integration-pipeline.md) | 5b | Component: `RelationalAuditLogRepositoryTests`, `RabbitMqTransportTests`, `DomainEventPipelineTests` |
-| [../templates/test-templates-aspire.md](../templates/test-templates-aspire.md) | 5b | Mesh: `AspireTestHost` (lazy) + `AspireMeshLifecycle`, `OutboxMeshTests`, Azure-arm audit pipelines |
+| [../templates/test-templates-aspire.md](../templates/test-templates-aspire.md) | 5b | Mesh: `AspireTestHost` (lazy) + `AspireMeshLifecycle`, `AppHostLaneTopologyTests`, `OutboxMeshTests`, Azure-arm audit pipelines |
 | [../templates/test-templates-service.md](../templates/test-templates-service.md) | 5b | Service + mapper tests + consolidated `MapperProjectionParityTests` |
 | [../templates/test-templates-endpoint.md](../templates/test-templates-endpoint.md) | 5b | Endpoint contract tests via WAF + InMemory; `WebApplicationFactoryBase` reference |
 | [../templates/test-templates-e2e.md](../templates/test-templates-e2e.md) | 5b | `DbApiFactory` + multi-endpoint `{Entity}WorkflowTests` against the lane's Testcontainers database |

@@ -173,7 +173,7 @@ Required fixture behavior:
 - Build one target at a time with `TargetFrameworkOverride=<tfm>-browserwasm`, `EnableUnoWasm=true`, `--no-restore`, and `-m:1`. Do not use `-f`.
 - Clear coverage/profiler environment variables for child `dotnet` commands; set profiling disabled flags and `MSBUILDDISABLENODEREUSE=1`.
 - Write a test-owned stamp file after a successful clean rebuild. Freshness checks require that stamp so old developer builds are not silently accepted.
-- Start the Aspire AppHost in testing mode. Keep required backing resources live. Disable only optional hosts such as scheduler, admin, external mappers, notifications, or other non-test-critical processes.
+- Start the Aspire AppHost in testing mode with `AspireTestSecrets` ([test-templates-aspire.md](test-templates-aspire.md)). Keep required backing resources live. Disable only optional hosts such as scheduler, admin, external mappers, notifications, or other non-test-critical processes.
 - Start the Aspire AppHost and rebuild the WASM head once per test assembly. Cache both the running app and the resolved base URL in static fields. On later tests, copy the static base URL into the fresh `WasmTestSettings` and reuse the running graph.
 - Guard the lazy single-start on static fixture state (`_app != null && _staticBaseUrl != null`), not on the per-test `settings.BaseUrl`. A per-test settings guard re-enters the clean rebuild on the second test while the first `*.WasmHost.exe` still holds output files, causing `MSB3027` / `MSB3021` lock failures.
 - Wait for required resources to become healthy before using them.

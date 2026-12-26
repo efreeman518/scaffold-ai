@@ -133,8 +133,8 @@ if (!builder.ExecutionContext.IsPublishMode)
 {
     // Create the sql-password parameter INSIDE this branch (see Run-Mode Parameter Placement) so
     // azd never prompts for it. Container/port/lifetime details: infrastructure-wiring.md.
-    var sqlPassword = builder.AddParameter("sql-password", LocalSqlSettings.SharedSaPassword, secret: true);
-    sql = sql.RunAsContainer(c => c.WithHostPort(38433).WithPassword(sqlPassword) /* tag + SHA256 */);
+    var sqlPassword = builder.AddParameter("sql-password", new GenerateParameterDefault { MinLength = 32, Special = false, MinLower = 1, MinUpper = 1, MinNumeric = 1 }, secret: true, persist: true);
+    sql = sql.RunAsContainer(c => c.WithHostPort(IsAspireTesting() ? null : 38433).WithPassword(sqlPassword) /* tag + SHA256 */);
     storage.RunAsEmulator();
     serviceBus.RunAsEmulator();
     cosmos.RunAsPreviewEmulator(e => e.WithGatewayPort(8081).WithDataExplorer(1234));
@@ -157,11 +157,11 @@ Call `.WithExternalHttpEndpoints()` only on the public surface (typically Gatewa
 
 ### Run-Mode Parameter Placement
 
-The fixed local SQL port and the `sql-password` parameter live INSIDE the `RunAsContainer` / run-mode branch. Creating `AddParameter("sql-password", ...)` there (not at the top level) keeps it out of the publish manifest, so `azd` does not prompt for a SQL password it does not need (Azure SQL uses managed-identity auth - see below). Tests and dev tooling that depend on the fixed `38433` port and `sql-password` parameter still work because both exist in run mode.
+The fixed local SQL port and the `sql-password` parameter live INSIDE the `RunAsContainer` / run-mode branch. Creating `AddParameter("sql-password", ...)` there (not at the top level) keeps it out of the publish manifest, so `azd` does not prompt for a SQL password it does not need (Azure SQL uses managed-identity auth - see below). Dev tooling that depends on the fixed `38433` port and `sql-password` still works because both exist in run mode; tests use dynamic ports.
 
 ### Aspire API Facts
 
-- **`AddAzureSqlServer(...)`** auto-assigns a user-assigned managed identity as the SQL admin and grants each deployed app container `db_owner` during provisioning. The deploying principal is also granted `db_owner`. **Consequence:** no manual `CREATE USER ... FROM EXTERNAL PROVIDER` in the pipeline when provisioning and migration run under the same OIDC identity. Use `AddAzureSqlServer` (not `AddSqlServer`) for `deployTarget: ContainerApps` - `AddSqlServer` publishes a SQL container into ACA instead of provisioning Azure SQL. A bare `AddAzureSqlServer(...).RunAsContainer()` (no `WithPassword`) auto-generates the local SA credential - no `sql-password` parameter, no user-secrets preflight; wire the explicit parameter only when tests/tooling need the deterministic fixed-port/password fixture (`LocalSqlSettings.SharedSaPassword`).
+- **`AddAzureSqlServer(...)`** auto-assigns a user-assigned managed identity as the SQL admin and grants each deployed app container `db_owner` during provisioning. The deploying principal is also granted `db_owner`. **Consequence:** no manual `CREATE USER ... FROM EXTERNAL PROVIDER` in the pipeline when provisioning and migration run under the same OIDC identity. Use `AddAzureSqlServer` (not `AddSqlServer`) for `deployTarget: ContainerApps` - `AddSqlServer` publishes a SQL container into ACA instead of provisioning Azure SQL. A bare `AddAzureSqlServer(...).RunAsContainer()` (no `WithPassword`) auto-generates the local SA credential - no `sql-password` parameter, no user-secrets preflight; use the explicit generated parameter for fixed-port tooling.
 - **`AddAzureCosmosDB(...)`** provisions a SERVERLESS account by default. No SKU/capability config needed; `.WithDefaultAzureSku()` is the opt-in for provisioned throughput.
 - **Use `AddAzureManagedRedis`** for Azure Redis (not `AddAzureRedis(...).RunAsContainer()`). If the app uses FusionCache, omitting Redis on publish degrades it to L1-only with no `IDistributedCache` (a valid cost lever). If you omit Redis, guard every `.WithReference(redis, "Redis1")` with a null check so the model still builds.
 
@@ -260,7 +260,7 @@ Stable host ports plus integrated explorer UIs make local-dev sessions inspectab
 2. **Keep test runs dynamic.** Wrap pinned ports and explorer containers in `if (!isTesting)` so parallel test runs and CI do not collide on fixed ports.
 3. **Prefer Aspire-integrated browser UIs** when the hosting package offers one (`WithRedisInsight`, `WithDataExplorer`). They reuse the Aspire container network and avoid host-tool installation.
 4. **Use first-party desktop tools as the supported fallback** when browser UIs are third-party or weaker (Microsoft Azure Storage Explorer for Azurite, VS Code SQL extension for SQL).
-5. **Record connection strings and ports in `HANDOFF.md`**, not in code comments, so future sessions can attach without rediscovering values.
+5. **Record credential-free connection string forms and ports in `HANDOFF.md`**, not in code comments, so future sessions can attach without rediscovering values.
 
 ### Canonical Local Port Matrix
 
@@ -284,12 +284,7 @@ Browser UIs running in Docker do not resolve host `localhost`. From inside an ex
 `builder.AddRedis(...)` accepts an explicit `port` and an Aspire-managed RedisInsight browser UI via `WithRedisInsight`. RedisInsight pre-wires environment variables for the Redis resource - no manual config inside the UI.
 
 ```csharp
-var redisPwd = builder.AddParameter(
-    "redis-password",
-    () => "{Project}!Redis#Pwd123",
-    secret: true);
-
-var redis = builder.AddRedis("redis", port: isTesting ? null : 6379, password: redisPwd)
+var redis = builder.AddRedis("redis", port: isTesting ? null : 6379)
     .WithImageTag("<resolved-reviewed-redis-tag>")
     .WithImageSHA256("<resolved-redis-manifest-sha256>");
 
@@ -370,7 +365,7 @@ VS Code SQL extension (`mssql`) is the default developer tool for local SQL Serv
 Server=localhost,38433;Database={project}db;User Id=sa;Password={sql-password};Encrypt=True;TrustServerCertificate=True;
 ```
 
-From a containerized SQL UI on the same Aspire network: server `sql`, port `1433`.
+Retrieve the password with `aspire secret get` (see Parameter Resolution and Credential Management). From a containerized SQL UI on the same Aspire network: server `sql`, port `1433`.
 
 ### Test-Mode Discipline
 
@@ -396,23 +391,12 @@ Fixed ports and explorer UIs are **local-dev affordances only**. In test runs:
 
 ## Parameter Resolution and Credential Management
 
-### Aspire Parameter Resolution Order
-
-Aspire resolves `AddParameter` values in this priority order (highest wins):
-
-1. Environment variables (`Parameters__<name>`)
-2. `appsettings.{Environment}.json` entries under `Parameters:<name>`
-3. `AddParameter(..., default: ...)` code default
-
-**A value in `appsettings.Development.json` or `appsettings.Testing.json` silently overrides the code default on every run.** This is the most common source of "why isn't my password change taking effect?" bugs.
-
-### Rules
-
-- **Never put `Parameters:sql-password` (or any credential parameter) in any AppHost `appsettings` file.** It overrides everything silently. Keep those files as `{}` or omit the `Parameters` key entirely.
-- **A key parameter has a correct-length default or none.** When the consumer decodes the value (AES or HMAC key, Data Protection key), a manifest default is exactly the required number of random bytes, base64-encoded; a generated character string decodes to the wrong length. Otherwise omit the default. A test decodes the resolved value and asserts its byte length.
-- **Define passwords as a single shared constant** (e.g., `LocalSqlSettings.SharedSaPassword`). Use that constant as the `AddParameter` default and in test fixture setup. Change in one place only. It is the fixed local-emulator credential: with Aspire it lives only in this run-mode parameter, with its reason at the site, and no base `appsettings.json` carries a credential ([appsettings-template.md](../templates/appsettings-template.md) section Notes).
-- **Persistent SQL volumes lock in the SA password at volume creation time.** If you change the password constant, you must delete the named volume (e.g., `taskflow-sql-data`) before the next run - the container will re-initialize with the new password.
-- **Gate persistent lifetime + data volume on `!IsAspireTesting()`.** Apply `.WithLifetime(ContainerLifetime.Persistent)` and `.WithDataVolume(...)` only in local `dotnet run` (canonical graph: [../patterns/infrastructure-wiring.md](../patterns/infrastructure-wiring.md) section Aspire Resource Wiring). Under `IsAspireTesting()` the container must stay **ephemeral** so that `DistributedApplication.DisposeAsync()` in the mesh fixture's teardown removes exactly the containers that run started - no machine-wide cleanup, no leaked SQL/Redis container holding a port, and no risk to another project's or session's containers. This is what lets the test tier avoid any `docker rm` sweep entirely. The `IsAspireTesting()` helper already exists (the same one that gates opt-in resources - see [testing.md](testing.md), Opt-In Graph Scope).
+- Keep credential parameters out of every AppHost appsettings file. Never put passwords or secret defaults in source. Generate local credentials inside the selected run-mode branch with `AddParameter(name, new GenerateParameterDefault { MinLength = 32, Special = false }, secret: true, persist: true)`. SQL Server also requires `MinLower = 1, MinUpper = 1, MinNumeric = 1`; use lengths 20 and 40 for `s3-access-key` and `s3-secret-key` respectively, both secret and persisted; pass them to the S3 container and consumers via resource references/environment.
+- Aspire persists these values outside the repo, per AppHost and environment. Generate a fresh GUID for each AppHost `UserSecretsId` and every launch profile `DOTNET_ENVIRONMENT=Development`. Aspire reads that variable; without it plain `dotnet run` uses Production secrets.
+- Before starting with an existing volume, restore its credential via `aspire secret set Parameters:sql-password --apphost src/Host/Aspire/AppHost` (prompts for the value). Use the corresponding parameter name for PostgreSQL, Redis, RabbitMQ or S3. If lost, delete the named volume (destroys local data). Read credentials for local tools with `aspire secret get Parameters:sql-password --apphost src/Host/Aspire/AppHost`. Never record resolved credentials in handoffs.
+- Every AppHost test builder uses the shared [AspireTestSecrets](../templates/test-templates-aspire.md) helper to isolate Aspire stores and inject random graph credentials, including implicit parameters. The mesh fixture and topology test verify that the developer store stays untouched.
+- A decoded key (AES/HMAC/Data Protection) requires the correct number of random bytes, base64-encoded, from the secret store. Test its decoded length.
+- **Gate persistent lifetime + data volume on `!IsAspireTesting()`.** Apply `.WithLifetime(ContainerLifetime.Persistent)` and `.WithDataVolume(...)` only in local `dotnet run` (canonical graph: [../patterns/infrastructure-wiring.md](../patterns/infrastructure-wiring.md) section Aspire Resource Wiring). Under `IsAspireTesting()` the container must stay **ephemeral** so that `DistributedApplication.DisposeAsync()` in the mesh fixture's teardown removes exactly the containers that run started - no machine-wide cleanup, no leaked SQL/Redis container holding a port, and no risk to another project's or session's containers. This is what lets the test tier avoid any `docker rm` sweep entirely. Use `IsAspireTesting()` for opt-in resources too ([testing.md](testing.md), Opt-In Graph Scope).
 - **Killing the AppHost process does not stop Docker/Podman containers.** Persistent containers are intentional - clean them up **deliberately, by this project's resource name/volume**, never by a generic Aspire label:
   ```bash
   docker rm -f {project}-sql {project}-redis     # by name (RunAsContainer resource names)
@@ -420,27 +404,6 @@ Aspire resolves `AddParameter` values in this priority order (highest wins):
   ```
   Or remove them from the Aspire dashboard.
   > **Never sweep by the generic Aspire label.** `docker ps --filter label=com.microsoft.dotnet.aspire.container.name ... | xargs docker rm -f` matches **every** project's and **every** session's Aspire containers on the machine - including other developers' work and intentional persistent stacks. Scope cleanup to this project's resource names. Test-owned containers are handled separately and automatically - see the ephemeral-under-test rule above.
-
-### Pattern: Shared Constant + Clean appsettings
-
-```csharp
-// AppHost/LocalSqlSettings.cs
-public static class LocalSqlSettings
-{
-    // Fixed local-emulator credential: opens only the run-mode container on this machine.
-    public const string SharedSaPassword = "YourStr0ngP@ssword!";
-}
-
-// AppHost/AppHost.cs
-var sqlPassword = builder.AddParameter("sql-password", LocalSqlSettings.SharedSaPassword, secret: true);
-var sqlServer = builder.AddSqlServer("sql", sqlPassword)
-    .WithLifetime(ContainerLifetime.Persistent)
-    .WithDataVolume("{project}-sql-data")
-    .WithImageTag("<resolved-reviewed-sql-tag>")
-    .WithImageSHA256("<resolved-sql-manifest-sha256>");
-```
-
-`AppHost/appsettings.Development.json` and `appsettings.Testing.json` must **not** contain a `Parameters` section. Leave them as `{}`.
 
 ---
 
@@ -497,6 +460,7 @@ The AppHost is a plain `Microsoft.NET.Sdk` executable that references the `Aspir
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>$(LatestStableTfm)</TargetFramework>
+    <UserSecretsId>{new-guid}</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.AppHost" />
@@ -554,6 +518,7 @@ Before running `dotnet run --project src/Host/Aspire/AppHost`, confirm the subst
          "launchBrowser": true,
          "applicationUrl": "https://localhost:17179;http://localhost:15180",
          "environmentVariables": {
+           "DOTNET_ENVIRONMENT": "Development",
            "ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL": "https://localhost:21147",
            "DOTNET_DASHBOARD_OTLP_ENDPOINT_URL": "https://localhost:21147",
            "ASPIRE_ALLOW_UNSECURED_TRANSPORT": "true"
@@ -565,6 +530,7 @@ Before running `dotnet run --project src/Host/Aspire/AppHost`, confirm the subst
          "launchBrowser": true,
          "applicationUrl": "http://localhost:15180",
          "environmentVariables": {
+           "DOTNET_ENVIRONMENT": "Development",
            "ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL": "http://localhost:19197",
            "DOTNET_DASHBOARD_OTLP_ENDPOINT_URL": "http://localhost:19197",
            "ASPIRE_ALLOW_UNSECURED_TRANSPORT": "true"
@@ -573,12 +539,7 @@ Before running `dotnet run --project src/Host/Aspire/AppHost`, confirm the subst
      }
    }
    ```
-4. **User secrets initialized for SQL password:** If the AppHost uses `builder.AddParameter("sql-password", secret: true)`, the secret must exist in user secrets before launch:
-   ```powershell
-   dotnet user-secrets init --project src/Host/Aspire/AppHost
-   dotnet user-secrets set "Parameters:sql-password" "<YourPassword>" --project src/Host/Aspire/AppHost
-   ```
-   Without this, the SQL container starts but cannot authenticate. Not needed when the parameter is created with an inline value (the canonical AppHost passes `LocalSqlSettings.SharedSaPassword`) or when `AddAzureSqlServer(...).RunAsContainer()` runs bare - see Aspire API Facts.
+4. **AppHost secrets:** verify the project and launch profiles follow Parameter Resolution and Credential Management above.
 5. **Ports available:** No stale containers holding SQL/Redis ports. Run `docker ps` / `podman ps` to check.
 6. **NuGet restore clean:** `dotnet restore` on the AppHost project succeeds (catches `packageSourceMapping` issues before launch).
 7. **AI provider (only when `includeAiServices: true`):** the default `AiServices:Provider=None` needs nothing installed - the app boots with the EF.AI disabled `IChatClient`. A live run needs the selected provider's configuration present before launch (Azure endpoint/deployment, or OpenAI-compatible endpoint/model/secret key); see [ai-integration.md](ai-integration.md) -> *Local Run Preflight*. There is no on-device model runtime to install.
@@ -598,7 +559,7 @@ Only after the applicable checks pass, proceed to `dotnet run`.
 dotnet run --project src/Host/Aspire/AppHost
 ```
 
-If running from CLI without launch profile, set required env vars for dashboard/OTLP endpoints.
+If running from CLI without launch profile, set `DOTNET_ENVIRONMENT=Development` (selects the secrets store) and the env vars for dashboard/OTLP endpoints.
 
 ---
 
@@ -649,7 +610,7 @@ cd src/Host/{Host}.Api
 dotnet run 2>&1
 ```
 
-This bypasses Aspire orchestration and surfaces startup exceptions (DI failures, missing config, migration errors) directly in the console. Fix standalone first, then return to AppHost.
+Supply the connection strings of its dependencies (both DbContexts, Redis, broker) through the environment, with the passwords from `aspire secret get`. This bypasses Aspire orchestration and surfaces startup exceptions (DI failures, missing config, migration errors) directly in the console. Fix standalone first, then return to AppHost.
 
 **Common gotcha:** Orphaned `dotnet.exe` processes from prior runs can hold file locks and prevent builds. Stop the one that holds the lock as [../support/troubleshooting.md](../support/troubleshooting.md) says for `MSB3027`.
 

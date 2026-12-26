@@ -132,9 +132,9 @@ internal static class DbContainerFixture
 
 The other store fixtures wrap `ContainerFixture<TContainer>` (EF.IntegrationTesting.Testcontainers) and expose `StartupError`, `StartAsync(ct)`, `StopAsync()` and their connection values:
 
-- **RabbitMQ:** `new ContainerFixture<RabbitMqContainer>(() => new RabbitMqBuilder(ContainerImages.RabbitMq).WithUsername("{app}").WithPassword("{app}-password").Build())` - current images refuse a remote `guest` login, so the container gets its own credentials and clients read them back from `Container.GetConnectionString()` (exposed as `ConnectionString`).
+- **RabbitMQ:** `new ContainerFixture<RabbitMqContainer>(() => new RabbitMqBuilder(ContainerImages.RabbitMq).WithUsername("{app}").WithPassword(Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24))).Build())` - current images refuse a remote `guest` login, so the container gets its own credentials and clients read them back from `Container.GetConnectionString()` (exposed as `ConnectionString`).
 - **Redis:** `RedisContainerFixture` over `new ContainerFixture<RedisContainer>(() => new RedisBuilder(ContainerImages.Redis).Build())`; `Test.E2E` `DbApiFactory` holds its own instance of the same fixture.
-- **SeaweedFS (S3):** a `ContainerFixture<IContainer>` over `new ContainerBuilder(ContainerImages.SeaweedFs).WithCommand("mini", "-dir=/data")` with `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` values the fixture also exposes, `WithPortBinding(8333, true)`, and `Wait.ForUnixContainer().UntilInternalTcpPortIsAvailable(8333)`; `ServiceUrl` is `http://{Hostname}:{GetMappedPublicPort(8333)}`.
+- **SeaweedFS (S3):** a `ContainerFixture<IContainer>` over `new ContainerBuilder(ContainerImages.SeaweedFs).WithCommand("mini", "-dir=/data")` with `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` values generated once via `RandomNumberGenerator.GetBytes` (10/20 bytes, hex-encoded) and exposed by the fixture, `WithPortBinding(8333, true)`, and `Wait.ForUnixContainer().UntilInternalTcpPortIsAvailable(8333)`; `ServiceUrl` is `http://{Hostname}:{GetMappedPublicPort(8333)}`.
 - **Azure arm:** `AzuriteContainerFixture` over `new AzuriteBuilder(ContainerImages.Azurite).Build()` (the parameterless builder is obsolete), exposing `GetConnectionString()`.
 
 ### File: `tests/Test.Integration/Infrastructure/IntegrationTestSetup.cs`

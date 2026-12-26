@@ -108,8 +108,8 @@ public sealed class DbApiFactory : WebApplicationFactoryBase<Program, {App}DbCon
         ["ConnectionStrings:Redis1"] = Redis!.Container.GetConnectionString(),
         // Inert endpoints: registration validates them; the data planes are replaced above.
         ["Storage:S3:ServiceUrl"] = "http://127.0.0.1:1",
-        ["Storage:S3:AccessKeyId"] = "{app}-e2e",
-        ["Storage:S3:SecretAccessKey"] = "{app}-e2e-secret",
+        ["Storage:S3:AccessKeyId"] = "inert-access-key",
+        ["Storage:S3:SecretAccessKey"] = "inert-secret-key",
         ["Messaging:RabbitMq:ConnectionString"] = "amqp://{app}:{app}@127.0.0.1:1/"
     };
 }
