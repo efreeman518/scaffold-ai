@@ -111,37 +111,27 @@ public sealed partial class CodeMapTests
             var text = File.ReadAllText(topicPath);
             foreach (Match match in Reference().Matches(text))
             {
-                if (match.Groups[1].Success)
-                {
-                    var reference = match.Groups[1].Value;
-                    if (!FileName().IsMatch(reference))
-                        continue;
-                    Assert.IsFalse(RootedPath().IsMatch(reference), $"{topic}: rooted path {reference}");
-                    if (Uri.TryCreate(reference, UriKind.Absolute, out _))
-                        continue;
+                var isLink = match.Groups[2].Success;
+                var reference = isLink ? Uri.UnescapeDataString(match.Groups[2].Value) : match.Groups[1].Value;
+                if (!isLink && !FileName().IsMatch(reference))
+                    continue;
+                Assert.IsFalse(RootedPath().IsMatch(reference), $"{topic}: rooted path {reference}");
+                if (Uri.TryCreate(reference, UriKind.Absolute, out _))
+                    continue;
 
-                    if (reference.Contains('/'))
-                        Assert.Contains(reference, files, $"{topic}: missing file {reference}");
-                    else
-                        Assert.AreEqual(1, names[reference].Count(), $"{topic}: missing or ambiguous file {reference}");
-                    references++;
-                }
-                else
+                if (isLink)
                 {
-                    var reference = Uri.UnescapeDataString(match.Groups[2].Value);
-                    Assert.IsFalse(RootedPath().IsMatch(reference), $"{topic}: rooted path {reference}");
-                    if (Uri.TryCreate(reference, UriKind.Absolute, out _))
-                        continue;
-
-                    var target = Path.GetFullPath(reference, map);
-                    var relative = Path.GetRelativePath(root, target).Replace(Path.DirectorySeparatorChar, '/');
-                    var folder = relative.TrimEnd('/') + "/";
-                    Assert.IsTrue(files.Contains(relative) || files.Any(file => file.StartsWith(folder, StringComparison.Ordinal)),
-                        $"{topic}: broken link {reference}");
+                    reference = Path.GetRelativePath(root, Path.GetFullPath(reference, map))
+                        .Replace(Path.DirectorySeparatorChar, '/').TrimEnd('/');
                     if (topic == index)
-                        indexed.Add(relative);
-                    references++;
+                        indexed.Add(reference);
+                    if (files.Any(file => file.StartsWith(reference + "/", StringComparison.Ordinal)))
+                        continue;
                 }
+
+                Assert.IsTrue(files.Contains(reference) || (!isLink && !reference.Contains('/') && names[reference].Count() == 1),
+                    $"{topic}: missing or ambiguous path {reference}");
+                references++;
             }
         }
 
