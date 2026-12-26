@@ -281,13 +281,13 @@ public sealed class AggregateBoundaryTests : BaseTest
 >
 > **MudBlazor timing:** Always `waitFor` inputs before fill and use 15 s timeout for delete dialogs as defined in [../skills/testing-quality.md](../skills/testing-quality.md) section Hosted Browser UI.
 >
-> **Base URL:** Use `PlaywrightStackFixture` to select an explicit external URL or self-host AppHost and resolve the named UI endpoint. No fixed fallbacks or ignored tests. Opt-out or failed Docker preflight is inconclusive. Other failures dump diagnostics and fail. Retry once only with all resources `FailedToStart`, no resource process, exit code or log directory; capture that state. Generic timeout is insufficient. Pass the resolved Gateway endpoint to Uno WASM via the test-mode query string.
+> **Base URL:** `PlaywrightStackFixture` selects an external URL or self-hosts AppHost and resolves the UI endpoint. No fixed fallbacks or ignored tests. Opt-out or failed Docker preflight is inconclusive. Otherwise dump diagnostics and fail. Retry once only with documented `FailedToStart` for all resources and no process, exit code or log directory. Pass Gateway endpoint to Uno WASM via the test-mode query string.
 
 ### File: `tests/Test.PlaywrightUI/PlaywrightStackFixture.cs`
 
-With `useAspire: true`, reference AppHost and use EF.IntegrationTesting.Aspire per [test-templates-aspire.md](test-templates-aspire.md). `{ui-resource}` names the AppHost resource. Explicit `{APP}_UI_BASE_URL` wins.
+With `useAspire: true`, reference AppHost and EF.IntegrationTesting.Aspire ([test-templates-aspire.md](test-templates-aspire.md)). `{ui-resource}` names the resource; `{APP}_UI_BASE_URL` wins.
 
-Admin UI/API suites reuse this fixture with admin resources/endpoints; no separate `AdminAspireFixture` or duplicated lifecycle.
+Admin UI/API suites reuse this fixture with admin resources/endpoints.
 
 ```csharp
 [TestClass]
@@ -344,18 +344,22 @@ public class PlaywrightStackFixture
         catch
         {
             try { await _hostContext.DumpResourceDiagnosticsAsync("{ui-resource}", CancellationToken.None); }
-            finally { await AssemblyCleanup(context); }
+            catch (Exception ex) { Console.Error.WriteLine($"Diagnostics failed: {ex.Message}"); }
+            try { await CleanupAsync(CancellationToken.None); }
+            catch (Exception ex) { Console.Error.WriteLine($"Cleanup also failed: {ex.Message}"); }
             throw;
         }
     }
 
     [AssemblyCleanup]
-    public static async Task AssemblyCleanup(TestContext context)
+    public static Task AssemblyCleanup(TestContext context) => CleanupAsync(context.CancellationToken);
+
+    private static async Task CleanupAsync(CancellationToken ct)
     {
         try
         {
             if (_hostContext is not null)
-                await _hostContext.StopAndDisposeAsync(context.CancellationToken);
+                await _hostContext.StopAndDisposeAsync(ct);
         }
         finally
         {

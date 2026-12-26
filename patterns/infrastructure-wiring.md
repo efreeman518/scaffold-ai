@@ -104,11 +104,11 @@ Wire the lane's relational server per [aspire.md](../skills/aspire.md) section P
 Environment.SetEnvironmentVariable("MSBUILDDISABLENODEREUSE", "1");
 
 var builder = DistributedApplication.CreateBuilder(args);
-var isTesting = builder.Environment.EnvironmentName == "Testing";
+var isTesting = IsAspireTesting();
 
 var lane = HostingLaneResolver.Resolve(builder.Configuration);
 
-// -- Shared infrastructure (persistent in dev, fresh per test run). Exactly one relational server.
+// -- Shared infrastructure (persistent in dev, ephemeral in tests).
 IResourceBuilder<IResourceWithConnectionString> db;
 if (lane.Database == "PostgreSql") // NonAzure lane (default)
 {
@@ -139,8 +139,7 @@ if (!isTesting)
     redis = redis.WithLifetime(ContainerLifetime.Persistent).WithDataVolume("{project}-redis-data");
 
 // -- Database migrator: sole migration owner, runs to completion before any runtime host.
-//    One local database, multiple schemas + logical connection names (extra names only
-//    when the matching feature is enabled).
+//    Include extra logical connection names for enabled features.
 var migrator = builder.AddDotnetProject("{host}migrator", "../../{Host}.DatabaseMigrator/{Host}.DatabaseMigrator.csproj")
     .WithReference(db, connectionName: "{Project}DbContextTrxn")
     .WithReference(db, connectionName: "{Project}FlowEngineDbContext")
@@ -179,6 +178,8 @@ builder.AddViteApp("{host}react", "../../../UI/{Project}.React")
     .WithExternalHttpEndpoints();
 
 await builder.Build().RunAsync();
+
+static bool IsAspireTesting() => Environment.GetEnvironmentVariable("{APP}_ASPIRE_TESTING") == "true";
 ```
 
 **Rules:**

@@ -15,7 +15,7 @@
 - `Azure` arm: API and Functions requests -> audit middleware -> Azurite Table row, with polling read-back.
 - Blazor-mesh smoke (Gateway routing + Refit + tenant header) when `includeBlazorUI: true`.
 
-Placement against the component tier: [../skills/testing.md](../skills/testing.md) section Component vs Mesh split. The mesh graph costs ~60-90 s on warm Docker (minutes cold), so it boots **once per run**, only when a mesh test executes.
+Placement against the component tier: [../skills/testing.md](../skills/testing.md) section Component vs Mesh split. Mesh startup costs ~60-90 s warm (minutes cold); boot once, lazily.
 
 ## One AppHost Graph Per Mesh Run
 
@@ -44,13 +44,13 @@ Usage rules:
 
 Generate public static `Test.Support.Hosting.AspireTestSecrets` in `tests/Test.Support/Hosting/AspireTestSecrets.cs` (reference Aspire.Hosting.AppHost):
 
-- `IsolateStore(EnvironmentVariableScope environment)` returns an IDisposable deleting its temporary JSON file. Set process variables `ASPIRE_USER_SECRETS_ID` to a fresh GUID and `ASPIRE_SECRETS_FILE` to its unique temp path through the scope. Mesh, topology and browser/WASM builders hold both scopes through disposal, including failures.
-- `Configure(DistributedApplicationOptions appOptions, HostApplicationBuilderSettings hostSettings)` disables the dashboard, leaves EnvironmentName unset and initializes `hostSettings.Configuration ??= new()`. Set `Parameters:{name}` to `"Aa1" + Convert.ToHexString(RandomNumberGenerator.GetBytes(24))` for postgres-password, sql-password, redis-password, rabbitmq-password and ServiceBus1-sql-pwd. Use random hex of 10/20 bytes for S3 access/secret keys, and match all additional graph credential names and provider limits.
-- `SnapshotDeveloperStore(Type programType)` returns SHA256 of `~/.aspire/secrets/{UserSecretsId}/Development.json` (assembly UserSecretsIdAttribute), or null if absent.
+- `IsolateStore(EnvironmentVariableScope environment)` returns an IDisposable deleting its temp JSON file (warn on IOException/UnauthorizedAccessException). Scope `ASPIRE_USER_SECRETS_ID` to a fresh GUID and `ASPIRE_SECRETS_FILE` to its temp path. All graph builders retain both scopes through disposal, including failures.
+- `Configure(DistributedApplicationOptions appOptions, HostApplicationBuilderSettings hostSettings)` disables the dashboard, leaves EnvironmentName unset and initializes `hostSettings.Configuration ??= new()`. Set `Parameters:{name}` to `"Aa1" + Convert.ToHexString(RandomNumberGenerator.GetBytes(24))` for postgres-password, sql-password, redis-password, rabbitmq-password and `<resource name>-sql-pwd`. Use random hex of 10/20 bytes for S3 access/secret keys, and match all additional graph credential names and provider limits.
+- `SnapshotDeveloperStore(Type programType)` returns SHA256 of the JSON-serialized list of relative filenames and SHA256 content hashes, recursively ordered by path (ordinal), under `~/.aspire/secrets/{UserSecretsId}` (assembly UserSecretsIdAttribute); null if absent.
 
 ## AppHost credential topology test
 
-In `tests/Test.Aspire/AppHostLaneTopologyTests.cs`, resolve each lane's local credentials twice without starting containers. Clear graph-selection env vars, set lane/testing and isolate each graph's store with AspireTestSecrets. CreateAsync with args: [], dashboard disabled, and no credential injection; clear corresponding Parameters keys before BuildAsync. Select PasswordParameter from PostgresServerResource, SqlServerServerResource (sql), RedisResource and RabbitMQServerResource as present; select S3 keys from ParameterResource. Assert each expected parameter exists, is Secret, has Default, resolves a nonempty GetValueAsync value and differs between graphs. Never include values in assertions. Dispose both graphs; assert SnapshotDeveloperStore before/after equality. Cover every generated local credential.
+In `tests/Test.Aspire/AppHostLaneTopologyTests.cs`, resolve every local credential per lane in three unstarted graphs. Clear graph-selection and corresponding `Parameters__` and `Parameters:` env vars; set lane/testing. Use AspireTestSecrets stores: first two share one, third uses another. CreateAsync with args: [], dashboard disabled, without credential injection. Select PasswordParameter from PostgresServerResource, SqlServerServerResource (sql), RedisResource and RabbitMQServerResource; select S3 keys from ParameterResource. BuildAsync, assert each parameter exists, is Secret, has Default and nonempty GetValueAsync. Dispose each graph; assert equal values for shared store, different for separate store, and SnapshotDeveloperStore before/after equality. Never include values in assertions.
 
 ## AspireTestHost
 
@@ -83,6 +83,7 @@ internal static class AspireTestHost
     private static readonly SemaphoreSlim Gate = new(1, 1);
 
     private static IDisposable? _secrets;
+    private static Action? _verifyDeveloperStore;
     private static EnvironmentVariableScope? _environment;
     private static AspireTestHostContext? _hostContext;
     internal static string ConnectionString = null!;
@@ -158,6 +159,9 @@ internal static class AspireTestHost
 
         var appHostProgramType = Type.GetType("Program, AppHost", throwOnError: true)!;
         var developerStoreBefore = AspireTestSecrets.SnapshotDeveloperStore(appHostProgramType);
+        _verifyDeveloperStore = () => Assert.IsTrue(
+            developerStoreBefore == AspireTestSecrets.SnapshotDeveloperStore(appHostProgramType),
+            "The test graph changed the developer secrets store.");
 
         var builder = await hostContext.RunStartupStepAsync(
             "create Aspire mesh test host",
@@ -182,7 +186,6 @@ internal static class AspireTestHost
         AspireApp = await hostContext.RunStartupStepAsync("build Aspire mesh test host", token => builder.BuildAsync(token), ct);
         hostContext.Attach(AspireApp);
         await hostContext.RunStartupStepAsync("start Aspire mesh test host", token => AspireApp.StartAsync(token), ct);
-        Assert.IsTrue(developerStoreBefore == AspireTestSecrets.SnapshotDeveloperStore(appHostProgramType));
 
         await hostContext.WaitForResourceHealthyAsync("{app}db", ct);
 
@@ -196,6 +199,7 @@ internal static class AspireTestHost
     internal static async Task StopAsync(CancellationToken ct)
     {
         var hostContext = _hostContext;
+        var verifyDeveloperStore = _verifyDeveloperStore;
         try
         {
             if (hostContext is not null)
@@ -205,11 +209,13 @@ internal static class AspireTestHost
         {
             AspireApp = null;
             _hostContext = null;
+            _verifyDeveloperStore = null;
             _environment?.Dispose();
             _environment = null;
             _secrets?.Dispose();
             _secrets = null;
         }
+        verifyDeveloperStore?.Invoke();
     }
 
     /// <summary>Waits for a named Aspire resource within the one cumulative startup deadline.</summary>
@@ -258,7 +264,7 @@ public class AspireMeshLifecycle
 
 ### Aspire fixture non-negotiables
 
-The shared rules - lazy single start, `Parameters:*` via `configureBuilder.hostSettings.Configuration`, scoped env vars and secrets store, one startup deadline, health before use, bounded cleanup, the distinct `Aspire` category - are owned by [../skills/testing.md](../skills/testing.md) section Aspire Test Host (recipe) and its One Startup Budget. This fixture adds:
+Shared lifecycle rules: [testing.md](../skills/testing.md) Aspire Test Host and One Startup Budget. Store isolation: [aspire.md](../skills/aspire.md#parameter-resolution-and-credential-management). This fixture adds:
 
 1. **Graph choices are baked in.** `{APP}_ASPIRE_TESTING`, `{APP}_INCLUDE_FUNCTIONS`, and the lane are read at graph construction, so they cannot be re-flipped per test; never add an explicitly opted-out Functions/UI resource. A test that needs a different provider/config builds its own isolated graph (see [ai-integration.md](../skills/ai-integration.md) section Deciding the Live Lane).
 2. **`{APP}_ASPIRE_STARTUP_TIMEOUT_SECONDS`** defaults to 900 s and is read once when the context starts.
