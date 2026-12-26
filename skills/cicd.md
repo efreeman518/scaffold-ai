@@ -98,7 +98,7 @@ on:
   pull_request:
     branches: [main, develop]
     types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore: ['**.md', 'infra/**']
+    paths: ['**', '!**.md', '!infra/**', 'docs/code-map/**']
   workflow_dispatch:
     # Declare a toggle ONLY for a tier this scaffold generated (see testing.md capability table).
     inputs:

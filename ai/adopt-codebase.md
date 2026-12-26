@@ -141,7 +141,7 @@ Before declaring the adopt session complete:
 - [ ] At least one `D-###` exists for each visible architectural choice: package strategy, persistence stack, identity provider (if present), caching (if present), gateway (if present), multi-tenancy (if present), hosting model.
 - [ ] Every assumption raised during inspection is confirmed, corrected, or deferred with `Needed Before`.
 - [ ] The enterprise-model alignment question was asked once; when `ontology:` was added, `python {instructionsRoot}/scripts/generate-ontology.py --root . --check` exits 0.
-- [ ] Code map exists and its guard passes.
+- [ ] Code map exists, its guard passes, and existing fast CI runs it on code-map changes per [../support/context-tooling.md](../support/context-tooling.md).
 - [ ] `HANDOFF.md` written with `currentPhase: 2`.
 
 ## Non-Goals

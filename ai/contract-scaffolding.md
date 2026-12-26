@@ -43,7 +43,7 @@ Follow `solution-structure.md` exactly:
 - Production project folders under `src/`; test project folders under sibling `tests/`
 - All `.csproj` files per the canonical layout
 - Project references wired per the dependency direction contract
-- Test projects per `testingProfile` ([../skills/testing.md](../skills/testing.md#profiles) Profiles) + capability flags (its Capability-Gated Test Tiers table)
+- Test projects per `testingProfile` ([../skills/testing.md](../skills/testing.md#profiles) Profiles) + capability flags (its Capability-Gated Test Tiers table). If 5d is skipped, create the architecture guard per [../support/context-tooling.md](../support/context-tooling.md).
 
 ### 2. Contracts (Per Entity)
 
@@ -320,7 +320,7 @@ dotnet build
 dotnet test --filter "TestCategory=Unit|TestCategory=Endpoint"
 ```
 
-The entire solution - including all test projects - must compile successfully. `dotnet restore` must succeed against the configured private feed (with `NUGET_AUTH_TOKEN` set). At Phase 4, the only tests present are the trivially-passing shells emitted alongside the contract - they must all pass (no project should fail to discover tests, fail to assembly-init, or leave the runner red). Populate external-infrastructure tests (`Integration`, `E2E`, Aspire) only when their dependency contract is wired; do not generate ignored or broadly inconclusive placeholders.
+The entire solution - including all test projects - must compile successfully. `dotnet restore` must succeed against the configured private feed (with `NUGET_AUTH_TOKEN` set). At Phase 4, tests other than the code map guard are trivially-passing shells emitted alongside the contract - they must all pass (no project should fail to discover tests, fail to assembly-init, or leave the runner red). Populate external-infrastructure tests (`Integration`, `E2E`, Aspire) only when their dependency contract is wired; do not generate ignored or broadly inconclusive placeholders.
 
 Developer reviews the scaffolded shape against the verification checklist below.
 
@@ -346,7 +346,7 @@ Developer reviews the scaffolded shape against the verification checklist below.
 - **No service implementations** - only interfaces + no-op stubs (Phase 5b)
 - **No API endpoints** - endpoint classes are Phase 5b
 - **No mapper implementations** - mappers are Phase 5b
-- **No test methods** - test projects exist but are empty (Phase 5a/5b write tests)
+- **No test methods except the code map guard when 5d is skipped** - Phase 5a/5b write implementation tests
 
 ---
 

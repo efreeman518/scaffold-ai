@@ -1,10 +1,10 @@
 # Testing - Quality Gates & Hosted UI
 
-Use this skill for Phase 5d quality suites and release hardening (architecture, hosted Playwright UI, load, benchmarks, mutation testing). For Phase 5a/5b unit/endpoint authoring and Aspire-hosted integration fixtures, load [testing.md](testing.md) instead.
+For guard creation and timing, follow [../support/context-tooling.md](../support/context-tooling.md). Use this skill for Phase 5d quality suites and release hardening (architecture, hosted Playwright UI, load, benchmarks, mutation testing). For Phase 5a/5b unit/endpoint authoring and Aspire-hosted integration fixtures, load [testing.md](testing.md) instead.
 
 ## Quality Gate Suites
 
-- `Test.Architecture`: layering rules (EF.Testing.Architecture)
+- `Test.Architecture`: code map guard (all profiles, see [../support/context-tooling.md](../support/context-tooling.md)); layering rules (EF.Testing.Architecture) when enabled
 - `Test.PlaywrightUI`: hosted browser UI checks
 - `Test.Load`: EF.Testing `LoadRunner` scenario thresholds
 - `Test.Benchmarks`: BenchmarkDotNet regression tracking
@@ -348,7 +348,7 @@ All test projects must be registered in the `.slnx` so both Test Explorers disco
 
 - [ ] Mesh tests obey the one-AppHost-graph rule ([testing.md](testing.md#heavy-aspire-mesh-graph-rule)): opt-in branches use cheap topology guards, live-provider coverage lives in lighter dedicated lanes - no duplicate infrastructure graphs.
 
-- [ ] Architecture tests enforce layering rules.
+- [ ] Architecture tests include the code map guard and enforce layering rules when enabled.
 - [ ] Load scenarios track p50/p95/p99 and error rate against an explicit baseline.
 - [ ] Benchmark suites use representative datasets; results compared to a baseline, not measured in isolation.
 - [ ] Mutation suite uses normal MSTest classes, `TestCategory=Mutation`, focused Stryker mutate globs, and ignored `StrykerOutput/`.

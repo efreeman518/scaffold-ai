@@ -9,9 +9,9 @@
 
 ---
 
-## Architecture Tests (EF.Testing.Architecture)
+## Architecture Tests (EF.Testing.Architecture when layering enabled)
 
-`Test.Architecture` references EF.Testing and EF.Testing.Architecture. Every rule returns an `ArchitectureRuleResult`; assert `result.IsSuccessful` with `result.ToString()` as the message, which lists each violation. A rule whose scope selects no type reports `no types matched`, so a renamed namespace fails instead of passing.
+When layering rules are enabled, `Test.Architecture` references EF.Testing and EF.Testing.Architecture. Every rule returns an `ArchitectureRuleResult`; assert `result.IsSuccessful` with `result.ToString()` as the message, which lists each violation. A rule whose scope selects no type reports `no types matched`, so a renamed namespace fails instead of passing.
 
 ### File: `tests/Test.Architecture/BaseTest.cs`
 
@@ -61,38 +61,34 @@ public class ApplicationDependencyTests : BaseTest
 ```
 
 Other rules from the same package: `ConstructorRules.MustNotInject` (forbidden constructor dependencies), `MethodCallRules.MustNotCall(assembly, typeFullName, methodName, exemptTypes)` (IL call scan that already walks async state machines and closures), `SourceRules.NoBlockingWaits` and `SourceRules.OnePublicTypePerFile` over `SourceFiles.Enumerate(Path.Combine(RepositoryRoot.Find(), "src"))`, and `JsonContextRules.MustResolve` for source-generated JSON completeness. Pair every allow-list with `SourceRules.StaleAllowListEntries` so an entry the detector no longer flags fails the build. A rule the package cannot express (for example "call `SaveChangesAsync` only with `OptimisticConcurrencyWinner.Throw`") reads IL with Mono.Cecil, recurses into nested compiler-generated types, and ships with an async positive control the rule must report. The Throw-policy rule scans every assembly that saves (Application services and CQRS handlers, Infrastructure repositories, scheduler and worker hosts), not only Application.
+
 ### Code Map Guard
 
-File: `tests/Test.Architecture/CodeMapTests.cs`. Map format and maintenance: [../support/context-tooling.md](../support/context-tooling.md). Add the test when creating the map, so it runs against the completed code. Git's file inventory honors repository ignore rules and includes new files before commit. Run in a Git checkout.
+File: `tests/Test.Architecture/CodeMapTests.cs`. Format, timing and CI wiring: [../support/context-tooling.md](../support/context-tooling.md). Use only MSTest and the standard library for this guard.
 
 ```csharp
-using System.Diagnostics;
-using System.Text;
 using System.Text.RegularExpressions;
-using EF.Testing.Environment;
 
 namespace Test.Architecture;
 
-/// <summary>
-/// Checks code-map file references, index coverage and size.
-/// Architecture tier: checks repository files that assembly rules cannot see.
-/// </summary>
+/// <summary>Checks code-map file references, index coverage and size.</summary>
 [TestClass]
 [TestCategory("Architecture")]
 public sealed class CodeMapTests
 {
     [TestMethod]
-    public async Task CodeMap_ReferencesAndIndex_AreCurrent()
+    public void CodeMap_ReferencesAndIndex_AreCurrent()
     {
-        var root = RepositoryRoot.Find();
-        var map = Path.Combine(root, "docs", "code-map");
         const string index = "docs/code-map/README.md";
-        var files = await RepositoryFiles(root);
-        Assert.IsTrue(files.Contains(index), "Missing or ignored code map index");
+        var root = FindRoot();
+        var map = Path.Combine(root, "docs", "code-map");
+        var files = RepositoryFiles(root).ToHashSet(StringComparer.Ordinal);
+        Assert.IsTrue(files.Contains(index), "Missing code map index");
 
-        var names = files.Select(path => Path.GetFileName(path)).ToHashSet(StringComparer.Ordinal);
+        var names = files.ToLookup(Path.GetFileName, StringComparer.Ordinal);
         var topics = files.Where(path => path.StartsWith("docs/code-map/", StringComparison.Ordinal));
         var indexed = new HashSet<string>(StringComparer.Ordinal);
+        var references = 0;
 
         foreach (var topic in topics)
         {
@@ -100,61 +96,76 @@ public sealed class CodeMapTests
             Assert.AreEqual(map, Path.GetDirectoryName(topicPath), "Keep the code map flat");
             Assert.IsTrue(new FileInfo(topicPath).Length <= 30 * 1024, $"Oversized map file: {topic}");
             var text = File.ReadAllText(topicPath);
-            foreach (Match match in Regex.Matches(text, @"`([\w./-]+\.(?:cs|csproj|slnx|razor|cshtml|xaml|ts|tsx|js|css|html|json|yml|yaml|md|ps1|py|sh|sql|props|targets))`"))
+            foreach (Match match in Regex.Matches(text, @"`([^`
+]+)`|\[[^\]\r\n]+\]\(([^)\r\n]+)\)"))
             {
-                var reference = match.Groups[1].Value;
-                Assert.IsTrue(files.Contains(reference) || names.Contains(reference),
-                    $"{topic}: missing file {reference}");
-            }
+                if (match.Groups[1].Success)
+                {
+                    var reference = match.Groups[1].Value;
+                    if (Uri.TryCreate(reference, UriKind.Absolute, out _) ||
+                        !Regex.IsMatch(reference, @"(?:^|/)(?:Dockerfile|\.[\w.-]+|[^/]+\.(?:cs|csproj|sln|slnx|razor|cshtml|xaml|ts|tsx|js|css|html|json|yml|yaml|md|ps1|py|sh|sql|props|targets|bicep|config|runsettings|mmd|svg))$", RegexOptions.IgnoreCase))
+                        continue;
 
-            foreach (Match match in Regex.Matches(text, @"\]\(([^)]+)\)"))
-            {
-                var reference = match.Groups[1].Value;
-                var target = Path.GetFullPath(Uri.UnescapeDataString(reference), map);
-                var relative = Path.GetRelativePath(root, target).Replace(Path.DirectorySeparatorChar, '/');
-                Assert.IsTrue(files.Contains(relative), $"{topic}: broken link {reference}");
-                if (topic == index)
-                    indexed.Add(relative);
+                    var exists = reference.Contains('/')
+                        ? files.Contains(reference)
+                        : names[reference].Count() == 1;
+                    Assert.IsTrue(exists, $"{topic}: missing or ambiguous file {reference}");
+                    references++;
+                }
+                else
+                {
+                    var reference = match.Groups[2].Value;
+                    if (Uri.TryCreate(reference, UriKind.Absolute, out _))
+                        continue;
+
+                    var target = Path.GetFullPath(Uri.UnescapeDataString(reference), map);
+                    var relative = Path.GetRelativePath(root, target).Replace(Path.DirectorySeparatorChar, '/');
+                    Assert.IsTrue(files.Contains(relative), $"{topic}: broken link {reference}");
+                    if (topic == index)
+                        indexed.Add(relative);
+                    references++;
+                }
             }
         }
 
         foreach (var topic in topics.Where(topic => topic != index))
             Assert.IsTrue(indexed.Contains(topic), $"Index omits {topic}");
+
+        Assert.IsTrue(references > 0, "Code map contains no checked file references");
     }
 
-    private static async Task<HashSet<string>> RepositoryFiles(string root)
+    private static string FindRoot()
     {
-        var start = new ProcessStartInfo("git", "ls-files -z --cached --others --exclude-standard")
+        for (DirectoryInfo? directory = new DirectoryInfo(AppContext.BaseDirectory); directory != null; directory = directory.Parent)
         {
-            WorkingDirectory = root,
-            RedirectStandardOutput = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            RedirectStandardError = true,
-            UseShellExecute = false
-        };
-        using var git = Process.Start(start)!;
-        var output = git.StandardOutput.ReadToEndAsync();
-        var error = git.StandardError.ReadToEndAsync();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        try
-        {
-            await git.WaitForExitAsync(timeout.Token);
+            if (File.Exists(Path.Combine(directory.FullName, "docs", "code-map", "README.md")) ||
+                Path.Exists(Path.Combine(directory.FullName, ".git")))
+                return directory.FullName;
         }
-        finally
-        {
-            if (!git.HasExited)
-                git.Kill(entireProcessTree: true);
-        }
-        Assert.AreEqual(0, git.ExitCode, await error);
+
+        throw new DirectoryNotFoundException("Repository root not found");
+    }
+
+    private static IEnumerable<string> RepositoryFiles(string root)
+    {
         var excluded = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "bin", "obj", "dist", "node_modules", ".git", ".tmp", "TestResults",
-            "artifacts", "StrykerOutput", "BenchmarkDotNet.Artifacts", ".vs", ".venv"
+            "bin", "obj", "node_modules", ".git", ".tmp", "TestResults", ".vs"
         };
-        return (await output).Split('\0', StringSplitOptions.RemoveEmptyEntries)
-            .Where(path => !path.Split('/').SkipLast(1).Any(excluded.Contains))
-            .Where(path => File.Exists(Path.Combine(root, path)))
-            .ToHashSet(StringComparer.Ordinal);
+        var directories = new Stack<string>();
+        directories.Push(root);
+        while (directories.TryPop(out var directory))
+        {
+            foreach (var file in Directory.EnumerateFiles(directory))
+                yield return Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/');
+
+            foreach (var child in Directory.EnumerateDirectories(directory))
+            {
+                if (!excluded.Contains(Path.GetFileName(child)) &&
+                    !File.GetAttributes(child).HasFlag(FileAttributes.ReparsePoint))
+                    directories.Push(child);
+            }
+        }
     }
 }
 ```

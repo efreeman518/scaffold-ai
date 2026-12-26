@@ -40,7 +40,7 @@ Run this check before writing Phase 4 tasks. Fix source artifacts first, not gen
 - [ ] Interfaces: I{Entity}Service, I{Entity}RepositoryTrxn, I{Entity}RepositoryQuery (per entity)
 - [ ] DTOs: {Entity}Dto, {Entity}SearchFilter (per entity)
 - [ ] Entity shells (properties + constructors, no domain logic)
-- [ ] Test infrastructure (Test.Support, builders, CustomApiFactory)
+- [ ] Test infrastructure (Test.Support, builders, CustomApiFactory); if 5d is skipped, create the code map guard per [../support/context-tooling.md](../support/context-tooling.md)
 - [ ] No-op DI stubs in RegisterServices.cs
 - [ ] **Checkpoint:** `dotnet build` succeeds on full solution including test projects
 
@@ -74,12 +74,12 @@ Run this check before writing Phase 4 tasks. Fix source artifacts first, not gen
 - [ ] Fast headless UI model/presentation tests (if UI model/presentation coverage exists) - `Test.UI`, categories `UI` / `Presentation`
 - [ ] Notifications (if enabled)
 - [ ] Write per-host smoke tests
-- [ ] **Checkpoint:** `dotnet build`, each enabled host responds, `dotnet test -m:1` passes; per-host gate status recorded in `HANDOFF.md`
+- [ ] **Checkpoint:** `dotnet build`, each enabled host responds, `dotnet test -m:1 --filter "FullyQualifiedName!~CodeMapTests"` passes; per-host gate status recorded in `HANDOFF.md`
 
 ### Phase 5d - Quality + Delivery
 - [ ] Service-level Integration tests against real external services (Testcontainers database, broker, cache) - `Test.Integration`, `TestCategory=Integration` (the rest of the component tier; balanced + comprehensive profiles)
 - [ ] Multi-endpoint E2E workflow tests against the Testcontainers database - `Test.E2E`, `TestCategory=E2E` (comprehensive profile)
-- [ ] Architecture tests (EF.Testing.Architecture layering rules)
+- [ ] Architecture tests (code map guard per [../support/context-tooling.md](../support/context-tooling.md); EF.Testing.Architecture layering rules when enabled)
 - [ ] Load tests (if comprehensive profile)
 - [ ] Benchmarks (if comprehensive profile)
 - [ ] Mutation tests (if comprehensive profile or `includeMutationTests: true`)

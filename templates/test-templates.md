@@ -11,7 +11,7 @@ Test scaffolding lives in split files by phase and harness. Load only the matchi
 | 5b | [test-templates-service.md](test-templates-service.md) | `tests/Test.Unit/Services/**`, `tests/Test.Unit/Mappers/**`, `tests/Test.Unit/MessageHandlers/**` |
 | 5b | [test-templates-endpoint.md](test-templates-endpoint.md) | `tests/Test.Endpoints/**` (endpoint contracts, exception-handler middleware, health probes; incl. shared `WebApplicationFactoryBase` in `Test.Support`) |
 | 5c | [test-templates-presentation.md](test-templates-presentation.md) | `tests/Test.UI/Presentation/**` for fast headless Uno MVUX/UI model tests in `{Project}.Uno.Presentation` |
-| 5d | [test-templates-quality.md](test-templates-quality.md) | `tests/Test.Architecture/**` (including code map guard), `tests/Test.Load/**`, `tests/Test.Benchmarks/**`, `tests/Test.Mutation/**`, `tests/Test.PlaywrightUI/**` (hosted-stack; C# MSTest or Node Playwright for React/Vite), `tests/Test.E2E/**` |
+| 5d | [test-templates-quality.md](test-templates-quality.md) | `tests/Test.Architecture/**` (including code map guard; see timing in [../support/context-tooling.md](../support/context-tooling.md)), `tests/Test.Load/**`, `tests/Test.Benchmarks/**`, `tests/Test.Mutation/**`, `tests/Test.PlaywrightUI/**` (hosted-stack; C# MSTest or Node Playwright for React/Vite), `tests/Test.E2E/**` |
 
 Skill files (two only):
 

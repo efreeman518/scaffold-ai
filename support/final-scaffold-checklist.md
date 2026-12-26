@@ -10,7 +10,7 @@ This file owns the composite final acceptance criteria. [execution-gates.md](exe
 
 ## Required Commands
 
-Create the code map and its guard per [context-tooling.md](context-tooling.md) before running the final checks. Run from the generated app root:
+Create the code map and verify the existing guard per [context-tooling.md](context-tooling.md) before running the final checks. Run from the generated app root:
 
 ```powershell
 dotnet restore
@@ -145,7 +145,7 @@ Get-ChildItem src, tests -Recurse -Filter *.cs |
 - [ ] No `<packagePrefix>.*` shared base type is reimplemented in application/domain/host layers - they live in feed packages or `src/Packages/<packagePrefix>.*` projects only, per `packageStrategy`.
 - [ ] **One public type per file** across all generated `.cs` files in `src/` and `tests/` (including `src/Packages/<packagePrefix>.*`). File name matches the type. Lumped files (multiple top-level public/internal types) are a failure unless they fall under the exception list in [../skills/solution-structure.md](../skills/solution-structure.md) section Non-Negotiables. Mechanical check: section Mechanical Scans, Scan 3 - it lists candidates; match each to an exception or split it.
 - [ ] Deployment-only dependencies are recorded as non-blocking residuals.
-- [ ] Code map is tracked and its guard passes per [context-tooling.md](context-tooling.md).
+- [ ] Code map is tracked, its guard is discovered and passes, and the fast CI tier runs it on code-map changes (when CI exists) per [context-tooling.md](context-tooling.md).
 - [ ] **Harness entrypoints are finalized for steady state** (see section Finalize Harness Entrypoints below). `AGENTS.md` carries an app-specific summary **outside** the `<!-- ai-scaffold: start --> ... <!-- ai-scaffold: end -->` markers; `CLAUDE.md` stays an `@AGENTS.md` import stub and `.github/copilot-instructions.md` stays a thin stub pointing at `AGENTS.md`. The `AGENTS.md` marked block keeps only the durable vertical-slice + demoted scaffold/adopt pointers and the Finding code section.
 - [ ] **Project root is clean.** Only the following files/dirs are expected at the project root after scaffold completion:
   - **Markdown:** `README.md`, `AGENTS.md`, `CLAUDE.md`, `HANDOFF.md`
