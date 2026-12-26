@@ -98,7 +98,7 @@ on:
   pull_request:
     branches: [main, develop]
     types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore: ['**.md', 'infra/**']
+    paths: ['**', '!**.md', '!infra/**', 'docs/code-map/**']
   workflow_dispatch:
     # Declare a toggle ONLY for a tier this scaffold generated (see testing.md capability table).
     inputs:
@@ -596,7 +596,7 @@ Create `dev`, `staging`, `prod` with protection rules on `staging` and `prod`. T
 
 For `scaffoldMode: lite`:
 
-- CI: unit tests only.
+- CI: unit tests and the code map guard.
 - CD: API image only.
 - Infra workflow optional/manual.
 - simplified Dockerfile/project matrix.

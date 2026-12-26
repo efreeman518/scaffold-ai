@@ -43,7 +43,7 @@ Quick lookup: "I need to scaffold X" -> load these files.
 | Endpoint contract tests + exception-handler + health-probe tests + WAF base | `test-templates-endpoint.md` | 5b (base in 4) | `skills/testing.md` |
 | Multi-endpoint workflow E2E (Testcontainers database) | `test-templates-e2e.md` | 5b | `skills/testing.md` |
 | MVUX presentation model tests | `test-templates-presentation.md` | 5c | `skills/testing.md` + `skills/ui-uno-mvux.md` |
-| Architecture / Load / Benchmarks / Playwright / Mutation | `test-templates-quality.md` | 5d | `skills/testing-quality.md` |
+| Architecture / Code Map Guard / Load / Benchmarks / Playwright / Mutation | `test-templates-quality.md` | 5d | `skills/testing-quality.md` |
 | CQRS handler + validation + architecture tests (`applicationStyle: cqrs` or `switch`) | `test-templates-cqrs.md` | 5b | `skills/testing.md` |
 | Complete reference (all tests) | `test-templates.md` | on-demand | `skills/testing.md` |
 
@@ -76,7 +76,8 @@ Scaffold Uno Platform (multi-target WASM + mobile + desktop), Blazor (Server or 
 | MVUX model (List + Page) | `uno-mvux-model-template.md` | `skills/ui-uno.md` (+ `ui-uno-mvux`) |
 | MVUX model unit tests | `test-templates-presentation.md` | `skills/testing.md` + `skills/ui-uno-mvux.md` |
 | XAML page (List + Entity) | `uno-xaml-page-template.md` | `skills/ui-uno.md` (+ `ui-uno-shell`/`ui-uno-navigation`) |
-| WASM canvas test bridge (Skia renderer only) | `uno-wasm-test-bridge-template.md` | `skills/ui-uno-platforms.md` + `skills/testing-quality.md` |
+| WASM canvas test bridge | `uno-wasm-test-bridge-template.md` | `skills/ui-uno-platforms.md` + `skills/testing-quality.md` |
+| WASM accessibility tree (Uno 7.0) | `uno-wasm-accessibility-template.md` | `skills/ui-uno-platforms.md` |
 
 ### Blazor
 

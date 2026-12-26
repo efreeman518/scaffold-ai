@@ -37,7 +37,7 @@ Load-set sizing is derived from `scaffoldMode` (`api-only` -> required-only; `li
 
 ## Compression Tool Rule
 
-Context tools (`rtk`, graph summaries, MCP compression) may optimize logs, diffs, search, and broad repo orientation. They must not replace direct reads of required scaffold instruction files.
+Context tools (`rtk`, MCP compression) may optimize logs, diffs, search, and broad repo orientation. They must not replace direct reads of required scaffold instruction files.
 
 When scaffold says load an instruction file, read source file text directly and preserve exact rules, tables, gates, templates, and conflict order. If context tight, reduce to current phase/sub-phase load set or stop with `HANDOFF.md`. Do not use lossy summary as active instruction context.
 
@@ -81,7 +81,7 @@ Prefer CLIs over MCP over online resources. Use Microsoft Docs or Context7 when 
 
 **Multi-agent orchestration (optional).** If your harness can spawn subagents, parts of a single phase may be fanned out by independent work-item - never across phase boundaries. If it cannot, run sequentially. Model, constraints, and the pre-dispatch checklist: [`support/multi-agent.md`](support/multi-agent.md).
 
-**Context graph tooling (optional).** If graphify is initialized for this repo (`graphify-out/graph.json` exists), prefer querying it over grepping raw files for orientation; if not, proceed normally. Layer selection, corpus exclusions, rebuild timing, and harness enablement: [`support/context-tooling.md`](support/context-tooling.md).
+**Finding code.** Follow the Finding code section in `AGENTS.md`. The code map and optional-tool contract are defined in [support/context-tooling.md](support/context-tooling.md).
 
 ## Ground Rules
 
@@ -109,8 +109,8 @@ Apply Session Model and File Loading Rule above, then route the active phase:
   - `hybrid` only - Phase 4 also generates `src/Packages/<packagePrefix>.*` projects for every layer in `localPackageLayers`; layers covered by the feed remain `<PackageReference>` against `customNugetFeeds`.
 
   In every mode: verify `dotnet ef` is available. Prefer repo-local tooling (`dotnet new tool-manifest` then `dotnet tool install dotnet-ef` if missing); an existing user-global `dotnet-ef` is acceptable. Identify required CLIs/MCP servers per phase; populate the **Tooling & Environment Readiness** section of the plan. Output: `.scaffold/implementation-plan.md`. Gate: feed pre-flight passes (`configure-ef-packages-feed.py --check-only` exit 0 for feed/hybrid; nothing to restore yet - no solution exists until Phase 4, where the build gate proves the full restore) + developer review of `.scaffold/implementation-plan.md`. -> `HANDOFF.md` -> close.
-- **Phase 4 (Contract Scaffolding - C#/.NET/Azure profile):** `ai/contract-scaffolding.md`, `skills/solution-structure.md`, `skills/package-dependencies.md`, `ai/placeholder-tokens.md`, `support/ef-packages-reference.md`. Generates: solution structure, interfaces, DTOs, entity shells, test infrastructure, no-op DI stubs. Gate: `dotnet build` succeeds on full solution including test projects. Set `currentPhase: 5`, `currentSubPhase: 5a`, and `contractsScaffolded: true` in `HANDOFF.md`. -> close.
-- **Phase 5 (Implementation - C#/.NET/Azure profile):** one session per sub-phase (5a-5e: Foundation, App Core + Runtime, Optional Hosts, Quality + Delivery, Integration). Base: `ai/SKILL.md` + `ai/placeholder-tokens.md` + `ai/tdd-protocol.md` + `support/ef-packages-reference.md`. Per-sub-phase file lists are in `ai/SKILL.md` (Phase 5 file table). Gate per sub-phase: the Core Loop in [`support/execution-gates.md`](support/execution-gates.md), which owns the commands, the restore-skip conditions, and the sub-phase-specific checks. Do not restate a shorter form here. `currentSubPhase: final-validation` loads only `support/final-scaffold-checklist.md` (prompt-catalog: Final Scaffold Validation).
+- **Phase 4 (Contract Scaffolding - C#/.NET/Azure profile):** `ai/contract-scaffolding.md`, `skills/solution-structure.md`, `skills/package-dependencies.md`, `ai/placeholder-tokens.md`, `support/ef-packages-reference.md`, `support/context-tooling.md`, `templates/test-templates-quality.md` (Code Map Guard when 5d is skipped). Generates: solution structure, interfaces, DTOs, entity shells, test infrastructure, no-op DI stubs. Gate: `dotnet build` succeeds on full solution including test projects. Set `currentPhase: 5`, `currentSubPhase: 5a`, and `contractsScaffolded: true` in `HANDOFF.md`. -> close.
+- **Phase 5 (Implementation - C#/.NET/Azure profile):** one session per sub-phase (5a-5e: Foundation, App Core + Runtime, Optional Hosts, Quality + Delivery, Integration). Base: `ai/SKILL.md` + `ai/placeholder-tokens.md` + `ai/tdd-protocol.md` + `support/ef-packages-reference.md`. Per-sub-phase file lists are in `ai/SKILL.md` (Phase 5 file table). Gate per sub-phase: the Core Loop in [`support/execution-gates.md`](support/execution-gates.md), which owns the commands, the restore-skip conditions, and the sub-phase-specific checks. Do not restate a shorter form here. `currentSubPhase: final-validation` loads `support/final-scaffold-checklist.md` and its code-map owner `support/context-tooling.md` (prompt-catalog: Final Scaffold Validation).
 
 ## Reference Application
 

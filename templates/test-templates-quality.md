@@ -9,9 +9,9 @@
 
 ---
 
-## Architecture Tests (EF.Testing.Architecture)
+## Architecture Tests (EF.Testing.Architecture when layering enabled)
 
-`Test.Architecture` references EF.Testing and EF.Testing.Architecture. Every rule returns an `ArchitectureRuleResult`; assert `result.IsSuccessful` with `result.ToString()` as the message, which lists each violation. A rule whose scope selects no type reports `no types matched`, so a renamed namespace fails instead of passing.
+When layering rules are enabled, `Test.Architecture` references EF.Testing and EF.Testing.Architecture. Every rule returns an `ArchitectureRuleResult`; assert `result.IsSuccessful` with `result.ToString()` as the message, which lists each violation. A rule whose scope selects no type reports `no types matched`, so a renamed namespace fails instead of passing.
 
 ### File: `tests/Test.Architecture/BaseTest.cs`
 
@@ -60,9 +60,124 @@ public class ApplicationDependencyTests : BaseTest
 }
 ```
 
-Other rules from the same package: `ConstructorRules.MustNotInject` (forbidden constructor dependencies), `MethodCallRules.MustNotCall(assembly, typeFullName, methodName, exemptTypes)` (IL call scan that already walks async state machines and closures), `SourceRules.NoBlockingWaits` and `SourceRules.OnePublicTypePerFile` over `SourceFiles.Enumerate(Path.Combine(RepositoryRoot.Find(), "src"))`, and `JsonContextRules.MustResolve` for source-generated JSON completeness. Pair every allow-list with `SourceRules.StaleAllowListEntries` so an entry the detector no longer flags fails the build. A rule the package cannot express (for example "call `SaveChangesAsync` only with `OptimisticConcurrencyWinner.Throw`") reads IL with Mono.Cecil, recurses into nested compiler-generated types, and ships with an async positive control the rule must report. The Throw-policy rule scans every assembly that saves (Application services and CQRS handlers, Infrastructure repositories, scheduler and worker hosts), not only Application.
+Also use `ConstructorRules.MustNotInject`, `MethodCallRules.MustNotCall(assembly, typeFullName, methodName, exemptTypes)` (includes async state machines and closures), `SourceRules.NoBlockingWaits` and `SourceRules.OnePublicTypePerFile` over `SourceFiles.Enumerate(Path.Combine(RepositoryRoot.Find(), "src"))`, and `JsonContextRules.MustResolve`. Pair every allow-list with `SourceRules.StaleAllowListEntries` so an entry the detector no longer flags fails the build. A rule the package cannot express (for example "call `SaveChangesAsync` only with `OptimisticConcurrencyWinner.Throw`") reads IL with Mono.Cecil, recurses into nested compiler-generated types, and ships with an async positive control the rule must report. The Throw-policy rule scans every assembly that saves (Application services and CQRS handlers, Infrastructure repositories, scheduler and worker hosts), not only Application.
 
 `NoAmbientClockTests` ([../skills/domain-model.md](../skills/domain-model.md) section Clock) reads every file under `src/` line by line, drops text after `//`, and fails on `\b(DateTime|DateTimeOffset)\s*\.\s*(UtcNow|Now|Today)\b`; a control test asserts the pattern flags `DateTime.UtcNow` and `DateTime.Today` and ignores `clock.GetUtcNow()` and `DateTimeOffset now`.
+
+### Code Map Guard
+
+File: `tests/Test.Architecture/CodeMapTests.cs`. Format, timing and CI wiring: [../support/context-tooling.md](../support/context-tooling.md). Use only MSTest and the standard library for this guard.
+
+```csharp
+using System.Text.RegularExpressions;
+
+namespace Test.Architecture;
+
+/// <summary>
+/// Checks code-map file references, index coverage and size in the fast architecture tier.
+/// Keeps navigation current when files move or are removed.
+/// Bare names must be unique across the repository.
+/// </summary>
+[TestClass]
+[TestCategory("Architecture")]
+public sealed partial class CodeMapTests
+{
+    [GeneratedRegex(@"`([^`\r\n]+)`|\[[^\]\r\n]+\]\(((?:[^()\r\n]|\([^()\r\n]*\))+)\)")]
+    private static partial Regex Reference();
+
+    [GeneratedRegex(@"^(?!.*[*?])(?:.*[/\\])?(?:Dockerfile|\.(?:editorconfig|gitignore|gitattributes|gitmodules|dockerignore|npmrc|runsettings)|[^/\\]+\.(?:cs|csproj|sln|slnx|razor|cshtml|xaml|ts|tsx|js|css|html|json|yml|yaml|md|ps1|py|sh|sql|props|targets|bicep|config|runsettings|mmd|svg))$")]
+    private static partial Regex FileName();
+
+    [GeneratedRegex(@"^(?:[/\\]|[A-Za-z]:)")]
+    private static partial Regex RootedPath();
+
+    [TestMethod]
+    public void CodeMap_ReferencesAndIndex_AreCurrent()
+    {
+        const string index = "docs/code-map/README.md";
+        var root = FindRoot();
+        var map = Path.Combine(root, "docs", "code-map");
+        var files = RepositoryFiles(root).ToHashSet(StringComparer.Ordinal);
+        Assert.Contains(index, files, "Missing code map index");
+
+        var names = files.ToLookup(Path.GetFileName, StringComparer.Ordinal);
+        var topics = files.Where(path => path.StartsWith("docs/code-map/", StringComparison.Ordinal));
+        var indexed = new HashSet<string>(StringComparer.Ordinal);
+        var references = 0;
+
+        foreach (var topic in topics)
+        {
+            var topicPath = Path.GetFullPath(topic, root);
+            Assert.AreEqual(map, Path.GetDirectoryName(topicPath), "Keep the code map flat");
+            Assert.IsLessThanOrEqualTo(30L * 1024, new FileInfo(topicPath).Length, $"Oversized map file: {topic}");
+            var text = File.ReadAllText(topicPath);
+            foreach (Match match in Reference().Matches(text))
+            {
+                var isLink = match.Groups[2].Success;
+                var reference = isLink ? Uri.UnescapeDataString(match.Groups[2].Value) : match.Groups[1].Value;
+                if (!isLink && !FileName().IsMatch(reference))
+                    continue;
+                Assert.IsFalse(RootedPath().IsMatch(reference), $"{topic}: rooted path {reference}");
+                if (Uri.TryCreate(reference, UriKind.Absolute, out _))
+                    continue;
+
+                if (isLink)
+                {
+                    reference = Path.GetRelativePath(root, Path.GetFullPath(reference, map))
+                        .Replace(Path.DirectorySeparatorChar, '/').TrimEnd('/');
+                    if (topic == index)
+                        indexed.Add(reference);
+                    if (files.Any(file => file.StartsWith(reference + "/", StringComparison.Ordinal)))
+                        continue;
+                }
+
+                Assert.IsTrue(files.Contains(reference) || (!isLink && !reference.Contains('/') && names[reference].Count() == 1),
+                    $"{topic}: missing or ambiguous path {reference}");
+                references++;
+            }
+        }
+
+        foreach (var topic in topics.Where(topic => topic != index))
+            Assert.Contains(topic, indexed, $"Index omits {topic}");
+
+        Assert.IsGreaterThan(0, references, "Code map contains no checked file references");
+    }
+
+    private static string FindRoot()
+    {
+        for (DirectoryInfo? directory = new DirectoryInfo(AppContext.BaseDirectory); directory != null; directory = directory.Parent)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "docs", "code-map", "README.md")) ||
+                Path.Exists(Path.Combine(directory.FullName, ".git")))
+                return directory.FullName;
+        }
+
+        throw new DirectoryNotFoundException("Repository root not found");
+    }
+
+    private static IEnumerable<string> RepositoryFiles(string root)
+    {
+        var excluded = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "bin", "obj", "node_modules", ".git", ".tmp", "TestResults", ".vs"
+        };
+        var directories = new Stack<string>();
+        directories.Push(root);
+        while (directories.TryPop(out var directory))
+        {
+            foreach (var file in Directory.EnumerateFiles(directory))
+                yield return Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/');
+
+            foreach (var child in Directory.EnumerateDirectories(directory))
+            {
+                if (!excluded.Contains(Path.GetFileName(child)) &&
+                    !File.GetAttributes(child).HasFlag(FileAttributes.ReparsePoint))
+                    directories.Push(child);
+            }
+        }
+    }
+}
+```
 
 ### File: `tests/Test.Architecture/AggregateBoundaryTests.cs` (GR-15)
 
@@ -162,24 +277,26 @@ public sealed class AggregateBoundaryTests : BaseTest
 
 > **Uno Skia smoke rule:** Canvas-only fingerprint/pixel-delta checks are smoke only. Name them as smoke, tag them `[TestCategory("WasmUI")]`, and do not claim CRUD, nested-child, or persistence correctness unless bridge state proves each transition.
 
-> **DOM UI only - Blazor/MudBlazor/managed DOM:** The template below uses standard HTML selectors. Do not copy it into Uno Skia work. For Uno WASM, detect the renderer first. Managed-DOM renderer may use the boot-once shared-page pattern and coordinate-click helpers in [../skills/testing-quality.md](../skills/testing-quality.md) section Hosted Browser UI. Skia canvas renderer has no per-control DOM: never generate `getByText` / role / DOM-text assertions. For Skia, [uno-wasm-test-bridge-template.md](uno-wasm-test-bridge-template.md) is the only functional template: generate the bridge plus canvas smoke, poll fields such as `page`, `section`, `hasToken`, `onboardingComplete`, `status`, and `error`, assert a rendered canvas larger than 100x100, tag tests `[TestCategory("WasmUI")]`, and add `[assembly: DoNotParallelize]`.
+> **DOM UI only - Blazor/MudBlazor:** The template below uses standard HTML selectors. Do not copy it into Uno work. Uno WASM paints to a canvas with no per-control DOM by default: outside accessibility-tree tests, never generate `getByText` / role / DOM-text assertions. For Uno, [uno-wasm-test-bridge-template.md](uno-wasm-test-bridge-template.md) is the functional template, plus [uno-wasm-accessibility-template.md](uno-wasm-accessibility-template.md) Tree tests on Uno 7.0: generate the bridge plus canvas smoke, poll fields such as `page`, `section`, `hasToken`, `onboardingComplete`, `status`, and `error`, assert a rendered canvas larger than 100x100, tag tests `[TestCategory("WasmUI")]`, and add `[assembly: DoNotParallelize]`.
 >
 > **Data-assertion rule:** Never assert specific row counts, page counts, or seeded titles (e.g. `"Showing 1 to 10 of 14"`, `"Build dashboard UI"`). These break against shared dev databases with accumulating test data. Assert structural UI strings only: headers, labels, empty-state text.
 >
 > **MudBlazor timing:** Always `waitFor` inputs before fill and use 15 s timeout for delete dialogs as defined in [../skills/testing-quality.md](../skills/testing-quality.md) section Hosted Browser UI.
 >
-> **Base URL:** Aspire assigns dynamic ports to UI hosts, especially React/Vite apps. Resolve the base URL at run time via `PlaywrightStackFixture` below - env var when an externally hosted stack is provided, otherwise self-host the AppHost and read the UI resource's actual endpoint. **Never generate a hard-coded URL fallback, and never generate `[Ignore]`d tests pointed at a guessed URL.** Explicit `{APP}_PLAYWRIGHT_TESTS_ENABLED=false` or failed Docker preflight is inconclusive. After Docker succeeds, unresolved named endpoints and AppHost/browser failures dump diagnostics and fail red. A fixture may retry one fresh host only when every named resource is `FailedToStart`, no resource process started, and no exit code or log directory exists; capture that state, retry once, and keep every other failure red. A generic timeout is never enough to retry or become inconclusive. For Uno WASM, also pass the dynamically resolved Gateway endpoint into the app through the test-mode query string so the browser client does not fall back to a fixed dev port.
+> **Base URL:** `PlaywrightStackFixture` selects an external URL or self-hosts AppHost and resolves the UI endpoint. No fixed fallbacks or ignored tests. Opt-out or failed Docker preflight is inconclusive. Otherwise dump diagnostics and fail. Retry once only with documented `FailedToStart` for all resources and no process, exit code or log directory. Pass Gateway endpoint to Uno WASM via the test-mode query string.
 
 ### File: `tests/Test.PlaywrightUI/PlaywrightStackFixture.cs`
 
-When `useAspire: true`, the suite hosts the stack itself with `DistributedApplicationTestingBuilder`, the AppHost reference, and the package `AspireTestHostContext` (EF.IntegrationTesting.Aspire, [test-templates-aspire.md](test-templates-aspire.md)). `{ui-resource}` is the named AppHost resource. An explicit `{APP}_UI_BASE_URL` wins for an externally hosted stack.
+With `useAspire: true`, reference AppHost and EF.IntegrationTesting.Aspire ([test-templates-aspire.md](test-templates-aspire.md)). `{ui-resource}` names the resource; `{APP}_UI_BASE_URL` wins.
 
-Admin UI/API browser suites are thin consumers of this fixture. Do not generate a separate `AdminAspireFixture` with its own Docker probe, timeout, state dump, or cleanup; select the admin resource names/endpoints while reusing the same context.
+Admin UI/API suites reuse this fixture with admin resources/endpoints.
 
 ```csharp
 [TestClass]
 public class PlaywrightStackFixture
 {
+    private static EnvironmentVariableScope? _environment;
+    private static IDisposable? _secrets;
     private static DistributedApplication? _app;
     private static AspireTestHostContext? _hostContext;
 
@@ -211,10 +328,11 @@ public class PlaywrightStackFixture
 
         try
         {
-            Environment.SetEnvironmentVariable("{APP}_ASPIRE_TESTING", "true");
+            _environment = new EnvironmentVariableScope().Set("{APP}_ASPIRE_TESTING", "true");
+            _secrets = Test.Support.Hosting.AspireTestSecrets.IsolateStore(_environment);
             var builder = await _hostContext.RunStartupStepAsync(
                 "create Playwright Aspire test host",
-                token => DistributedApplicationTestingBuilder.CreateAsync(Type.GetType("Program, AppHost", throwOnError: true)!, cancellationToken: token),
+                token => DistributedApplicationTestingBuilder.CreateAsync(Type.GetType("Program, AppHost", throwOnError: true)!, args: [], configureBuilder: Test.Support.Hosting.AspireTestSecrets.Configure, cancellationToken: token),
                 context.CancellationToken);
             _app = await _hostContext.RunStartupStepAsync("build Playwright Aspire test host", token => builder.BuildAsync(token), context.CancellationToken);
             _hostContext.Attach(_app);
@@ -227,22 +345,30 @@ public class PlaywrightStackFixture
         }
         catch
         {
-            await _hostContext.DumpResourceDiagnosticsAsync("{ui-resource}", CancellationToken.None);
+            try { await _hostContext.DumpResourceDiagnosticsAsync("{ui-resource}", CancellationToken.None); }
+            catch (Exception ex) { Console.Error.WriteLine($"Diagnostics failed: {ex.Message}"); }
+            try { await CleanupAsync(CancellationToken.None); }
+            catch (Exception ex) { Console.Error.WriteLine($"Cleanup also failed: {ex.Message}"); }
             throw;
         }
     }
 
     [AssemblyCleanup]
-    public static async Task AssemblyCleanup(TestContext context)
+    public static Task AssemblyCleanup(TestContext context) => CleanupAsync(context.CancellationToken);
+
+    private static async Task CleanupAsync(CancellationToken ct)
     {
         try
         {
             if (_hostContext is not null)
-                await _hostContext.StopAndDisposeAsync(context.CancellationToken);
+                await _hostContext.StopAndDisposeAsync(ct);
         }
         finally
         {
-            Environment.SetEnvironmentVariable("{APP}_ASPIRE_TESTING", null);
+            _environment?.Dispose();
+            _environment = null;
+            _secrets?.Dispose();
+            _secrets = null;
         }
     }
 }

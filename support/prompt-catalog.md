@@ -115,7 +115,7 @@ Note: Uno UI is always a dedicated session within 5c. Use the same session start
 ```text
 Unit/UI/endpoint/integration tests already exist from 5a/5b/5c.
 Scaffold quality gate tests (architecture, load, benchmarks, mutation per profile: {minimal|balanced|comprehensive}), IaC, CI/CD, Dockerfile.
-Run full regression: `dotnet test`. Also `az bicep build --file infra/main.bicep` (if IaC enabled).
+Create the code map guard with its initial index per .instructions/support/context-tooling.md. Run full regression per .instructions/support/execution-gates.md section 5d. Also `az bicep build --file infra/main.bicep` (if IaC enabled).
 Update HANDOFF.md, commit, review and finish per .instructions/support/OPERATIONS.md Git Checkpoint Protocol, and close session.
 ```
 
@@ -130,7 +130,7 @@ Gate: `dotnet build` + `dotnet test --filter TestCategory=Endpoint` (auth) + `do
 ## Final Scaffold Validation
 
 ```text
-Load .instructions/START-AI.md, run its session start steps, then read HANDOFF.md from the project root and .instructions/support/final-scaffold-checklist.md.
+Load .instructions/START-AI.md, run its session start steps, then read HANDOFF.md from the project root and .instructions/support/final-scaffold-checklist.md and .instructions/support/context-tooling.md.
 Walk through the checklist manually: build, test, run smoke checks for each enabled host.
 Record exact results, blockers, and deployment-only residuals in HANDOFF.md, commit and review per .instructions/support/OPERATIONS.md Git Checkpoint Protocol. When acceptance, that review and the protocol's completion check pass, set workflowStatus: complete, currentPhase: 5, and currentSubPhase: complete, then commit, push and open or mark ready the scaffold branch's PR per that protocol.
 ```

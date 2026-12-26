@@ -40,7 +40,7 @@ Phase-completion gates and the Pre-Merge Gate still run a full `dotnet restore` 
 
 Gate passes when build and the scoped test command succeed (plus any sub-phase-specific checks listed below).
 
-**Full-solution build flakiness (WASM/browser UI):** when the solution includes a WASM/browser UI project, its build target can lock its output DLL (VBCSCompiler), so a concurrent full-solution `dotnet build` fails intermittently. Prefer building per-project, or run `dotnet build-server shutdown` before a full-solution build. See [troubleshooting.md](troubleshooting.md).
+**Full-solution build flakiness (WASM/browser UI):** when the solution includes a WASM/browser UI project, its build target can lock its output DLL (VBCSCompiler), so a concurrent full-solution `dotnet build` fails intermittently. Prefer building per-project, run one build of a checkout at a time, and add `--disable-build-servers` to every `dotnet` command that builds such a solution, whether listed here or in another checklist, so none leaves a server holding the DLL. `dotnet build-server shutdown` can clear a lock a server already holds, but it stops the servers of every other build on the machine too, so run it only when none is running.
 
 **TDD note:** For Phase 5a/5b, the TDD protocol expects tests to fail (red) before implementation and pass (green) after. The core loop verifies the green state. See [../ai/tdd-protocol.md](../ai/tdd-protocol.md).
 
@@ -69,13 +69,14 @@ Exit criteria:
 - [ ] Every entity from `.scaffold/resource-implementation.yaml` has: interface, DTO, entity shell, builders
 - [ ] All no-op stubs satisfy their interfaces
 - [ ] `RegisterServices.cs` wires all no-op stubs
-- [ ] `tests/Test.Support/` contains `WebApplicationFactoryBase` (thin adapter over `EfWebApplicationFactoryBase`), `JsonTestOptions`, `TestConstants`, and `Builders/{Entity}Builder` shells; `LocalSqlSettings` lives in the AppHost project; unit tests are flat classes (no shared unit-test base)
+- [ ] `tests/Test.Support/` contains `WebApplicationFactoryBase` (thin adapter over `EfWebApplicationFactoryBase`), `JsonTestOptions`, `TestConstants`, and `Builders/{Entity}Builder` shells; `AspireTestSecrets` exists when using Aspire; unit tests are flat classes (no shared unit-test base)
 - [ ] `tests/Test.Endpoints/CustomApiFactory.cs` and (where generated) `tests/Test.E2E/DbApiFactory.cs` inherit/use the shared `WebApplicationFactoryBase` (no duplicated swap-out plumbing); for each generated tier, `tests/Test.Integration/Infrastructure/*ContainerFixture` + `IntegrationTestSetup` (component) and `tests/Test.Aspire/AspireTestHost` + `AspireMeshLifecycle` (mesh) compile
 - [ ] `{Entity}DtoBuilder` returns valid DTOs
 - [ ] No domain logic in entity shells (only `throw new NotImplementedException`)
 - [ ] `<packagePrefix>.*` shared base types are consumed from feed packages or `src/Packages/<packagePrefix>.*` projects per `packageStrategy` - never reimplemented in application/domain/host layers
 - [ ] Phase 4 scaffold structure validator passes
 - [ ] **Phase 4 test shells pass:** `dotnet test --filter "TestCategory=Unit|TestCategory=Endpoint"` exits 0 (no assemblies abort in `[AssemblyInitialize]`, no shells throw)
+- [ ] When 5d is skipped, the code map guard is discovered and passes: `dotnet test --project tests/Test.Architecture`
 
 Commands:
 
@@ -254,7 +255,7 @@ Android target (`$(LatestStableTfm)-android`):
 - [ ] Android Studio or SDK command-line tools installed with Platform-Tools, Emulator, one recent platform, and one AVD
 - [ ] Android SDK path resolved (see `skills/ui-uno-platforms.md` section Android SDK Discovery)
 - [ ] Android restore/build uses `dotnet restore ... -p:BuildAllUnoTargets=true` followed by `dotnet build ... -p:TargetFrameworkOverride=$(LatestStableTfm)-android --no-restore`
-- [ ] `project.assets.json` contains `Uno.WinUI.Runtime.Skia.Android` for Skia Android targets before runtime debugging starts
+- [ ] `project.assets.json` contains `Uno.WinUI.Runtime.Android` for Android targets before runtime debugging starts
 - [ ] `<EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>`, `<AndroidEnableAssemblyCompression>false</AndroidEnableAssemblyCompression>`, and `.so` uncompressed file extension settings are set if manual ADB/Appium sideloading is used
 - [ ] Emulator host networking uses `10.0.2.2` for local backend calls (see `skills/ui-uno-platforms.md` section Emulator Host Networking)
 - [ ] MSTest/Appium mobile smoke passes when native Android UI testing is in scope: `powershell -NoProfile -File tests/Test.Mobile/run-mobile-tests.ps1`
@@ -385,7 +386,7 @@ For deployment-only channels (e.g., real Azure Communication Services), record b
 Unit, service, endpoint, and integration tests already exist from Phases 5a/5b/5c. Phase 5d adds quality gate tests and runs a full regression.
 
 **New tests in this phase:**
-- Architecture tests (EF.Testing.Architecture layering rules)
+- Architecture tests (code map guard and initial index per [context-tooling.md](context-tooling.md); EF.Testing.Architecture layering rules when enabled)
 - Load tests (EF.Testing `LoadRunner`, if comprehensive profile)
 - Benchmarks (BenchmarkDotNet, if comprehensive profile)
 - Mutation tests (Stryker.NET, if comprehensive profile)
@@ -433,7 +434,7 @@ Pop-Location
 
 Delivery checks:
 - [ ] Full test suite passes (regression - not first-time creation for unit/endpoint/integration)
-- [ ] Architecture tests enforce layering rules
+- [ ] Architecture tests include the code map guard and enforce layering rules when enabled
 - [ ] The IaC command for each declared deployment target succeeds *(if IaC enabled)*
 - [ ] Aspire <-> IaC names/connection strings are aligned
 - [ ] Every configured migration provider has a non-destructive pending-model-change/parity check
@@ -586,4 +587,4 @@ See [OPERATIONS.md](OPERATIONS.md) section Mid-Session Rollback Protocol.
 
 ## Post-Scaffold Smoke Test
 
-In the Final Scaffold Validation session (`currentSubPhase: final-validation`), load [final-scaffold-checklist.md](final-scaffold-checklist.md), run its Required Commands and API Smoke, complete every applicable criterion, and record results in `HANDOFF.md` section Scaffold Acceptance. This file remains the owner for per-sub-phase gates, compiler-warning policy, and vulnerability-audit policy; the final checklist composes them without a second command copy here.
+In the Final Scaffold Validation session (`currentSubPhase: final-validation`), load [final-scaffold-checklist.md](final-scaffold-checklist.md) and [context-tooling.md](context-tooling.md), run its Required Commands and API Smoke, complete every applicable criterion, and record results in `HANDOFF.md` section Scaffold Acceptance. This file remains the owner for per-sub-phase gates, compiler-warning policy, and vulnerability-audit policy; the final checklist composes them without a second command copy here.

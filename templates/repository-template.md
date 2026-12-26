@@ -327,6 +327,10 @@ pair (bespoke Trxn interfaces deleted) and keep a bespoke `Search`-bearing query
 `../scaffold-proof/src/Infrastructure/TaskFlow.Infrastructure.Repositories/TaskFlowGenericRepositories.cs`
 (closed-over-context subclasses; the generic impls they extend come from the EF.Data package).
 
+## Critical: Never Mix `AsNoTracking` Into a Query That Loads an Entity to Save
+
+EF Core applies `AsNoTracking` to the whole query, even when it sits on a nested source (a subquery or join set). An entity that query loads is then untracked, and the update to it is lost without an error. Leave it off every source of a write-side query, and prove the saved value with an integration test on a real database.
+
 ## Critical: Query Repos MUST Use QueryPageProjectionAsync
 
 **Anti-pattern (manual paging):**

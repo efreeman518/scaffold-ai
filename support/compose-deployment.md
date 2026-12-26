@@ -35,7 +35,7 @@ Gitignore `.env`, `.env.base`, and `images.env` under `deploy/compose/`.
 - Caddy terminates TLS with automatic ACME for `{$CADDY_DOMAIN}`; DNS must resolve before the first `up`. `/api/*` and health paths go to the Gateway, other paths to a server-rendered UI, and each static UI and the browser-facing object-store host get their own site block. A presigned URL signs its Host, so the object-store public URL must be a browser-reachable origin.
 - The Gateway trusts exactly one forwarded hop (`Proxy__ForwardedHeaders__ForwardLimit=1`). Edge TLS rules: [scalability-and-hosting.md](scalability-and-hosting.md) section Edge, TLS, and Rate Limits.
 - Blazor Server above one replica needs a sticky upstream policy first.
-- Static SPA images run unprivileged nginx with `static/default.conf`: an extension path that misses returns 404 (never the SPA shell), extensionless routes fall back to `index.html`, `index.html` is `no-cache`, and `app-config.json` is `no-store` and rendered at container start from `GATEWAY_BASE_URL`, so one image digest serves any gateway origin.
+- Static SPA images run unprivileged nginx with `static/default.conf`: an extension path that misses returns 404 (never the SPA shell), extensionless routes fall back to `index.html`, every root file outside `package_<hash>/` and `_framework/` (`index.html`, Uno's `uno-config.js`, service worker, manifest) is `no-cache`, and `app-config.json` is `no-store` and rendered at container start from `GATEWAY_BASE_URL`, so one image digest serves any gateway origin.
 
 ## Secrets and Image Pins
 

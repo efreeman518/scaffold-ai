@@ -64,7 +64,7 @@ Default scaffold and TaskFlow reference app keep DTOs and mappers in `Applicatio
 |---|---|
 | Test support - shared WAF base | `tests/Test.Support/WebApplicationFactoryBase.cs` (thin adapter over `EfWebApplicationFactoryBase` from EF.IntegrationTesting) |
 | Test support - JSON options | `tests/Test.Support/JsonTestOptions.cs` |
-| Test support - shared constants | `tests/Test.Support/TestConstants.cs` (`LocalSqlSettings.cs` lives in the AppHost project) |
+| Test support - shared constants | `tests/Test.Support/TestConstants.cs` and `tests/Test.Support/Hosting/AspireTestSecrets.cs` when using Aspire |
 | Test support - builders | `tests/Test.Support/Builders/{Entity}Builder.cs`, `{Entity}DtoBuilder.cs` (one of each per entity) |
 | Unit (domain) | `tests/Test.Unit/Domain/{Entity}Tests.cs`, `{Entity}StatusTransitionTests.cs` (state machine only) |
 | Unit (mapper, per entity) | `tests/Test.Unit/Mappers/{Entity}MapperTests.cs` |
@@ -85,9 +85,10 @@ Default scaffold and TaskFlow reference app keep DTOs and mappers in `Applicatio
 | Integration (component) - RabbitMQ transport | `tests/Test.Integration/RabbitMqTransportTests.cs` *(when messagingProvider: RabbitMq)* |
 | Integration (component) - projection pipeline | `tests/Test.Integration/DomainEventPipelineTests.cs` |
 | Aspire (mesh) - lazy host + lifecycle | `tests/Test.Aspire/AspireTestHost.cs` (lazy `EnsureStartedAsync`), `AspireMeshLifecycle.cs` (`[AssemblyCleanup]`) |
+| Aspire (mesh) - lane topology + credentials | `tests/Test.Aspire/AppHostLaneTopologyTests.cs`, `tests/Test.Support/Hosting/AspireTestSecrets.cs` |
 | Aspire (mesh) - outbox mesh | `tests/Test.Aspire/OutboxMeshTests.cs` |
 | Aspire (mesh) - audit pipelines | `tests/Test.Aspire/ApiAuditPipelineTests.cs`, `FunctionAuditPipelineTests.cs` *(Azure arm)* |
-| Architecture | `tests/Test.Architecture/*DependencyTests.cs`, `CqrsArchitectureTests.cs` *(when applicationStyle: cqrs or switch)* |
+| Architecture (code map guard in every profile) | `tests/Test.Architecture/CodeMapTests.cs`, `tests/Test.Architecture/*DependencyTests.cs` *(when layering rules enabled)*, `CqrsArchitectureTests.cs` *(when applicationStyle: cqrs or switch)* |
 | Playwright UI | `tests/Test.PlaywrightUI/Pages/{Entity}CrudTests.cs` (browser; runs against hosted stack) |
 | Mobile UI smoke | `tests/Test.Mobile/run-mobile-tests.ps1`, `tests/Test.Mobile/*` (MSTest + Appium; opt-in Android/iOS native launch checks) *(when Uno mobile native testing is enabled)* |
 | Load | `tests/Test.Load/{Entity}LoadTests.cs` |

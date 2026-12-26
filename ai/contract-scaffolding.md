@@ -43,7 +43,7 @@ Follow `solution-structure.md` exactly:
 - Production project folders under `src/`; test project folders under sibling `tests/`
 - All `.csproj` files per the canonical layout
 - Project references wired per the dependency direction contract
-- Test projects per `testingProfile` ([../skills/testing.md](../skills/testing.md#profiles) Profiles) + capability flags (its Capability-Gated Test Tiers table)
+- Test projects per `testingProfile` ([../skills/testing.md](../skills/testing.md#profiles) Profiles) + capability flags (its Capability-Gated Test Tiers table). If 5d is skipped, create the architecture guard per [../support/context-tooling.md](../support/context-tooling.md).
 
 ### 2. Contracts (Per Entity)
 
@@ -180,7 +180,7 @@ public class {Entity} : EntityBase<{Entity}Id>, ITenantEntity<TenantId>
 - `JsonTestOptions.cs` - shared `JsonSerializerOptions` mirroring the API host's `ConfigureHttpJsonOptions` (case-insensitive + `JsonStringEnumConverter`). Required so endpoint / E2E tests deserialize string enums consistently. See [test-templates-endpoint.md](../templates/test-templates-endpoint.md) section Shared JSON Options.
 - `WebApplicationFactoryBase.cs` - thin app adapter deriving `EF.IntegrationTesting.AspNetCore.EfWebApplicationFactoryBase<TProgram, TTrxnContext, TQueryContext>` (the package owns the pooled-EF + interceptor + scoped-factory swap-out). Constrained to `DbContextBase<string, Guid?>` (the EF.Packages canonical audit/tenant shape). Both `tests/Test.Endpoints/CustomApiFactory` and `tests/Test.E2E/DbApiFactory` derive from it - see [test-templates-endpoint.md](../templates/test-templates-endpoint.md) section Shared WebApplicationFactoryBase for the adapter shape.
 
-> **`LocalSqlSettings.cs` belongs to the AppHost, not `Test.Support`.** Generate it at `src/Host/Aspire/AppHost/LocalSqlSettings.cs`. It exposes one `SharedSaPassword` constant that the AppHost passes as the default for the lane's database password parameter (`postgres-password` by default, `sql-password` on the `Azure` lane), and `tests/Test.Aspire` imports the same symbol to set that `Parameters:*` value on its test host. The AppHost produces the parameter, so it owns the constant. Placing it in `Test.Support` would force the AppHost to reference a test project, inverting the dependency direction and breaking the build. `Test.Endpoints`, `Test.E2E`, and `Test.Integration` do not use it - they run their own in-memory or Testcontainers stores, not the AppHost SQL container.
+> Generate `tests/Test.Support/Hosting/AspireTestSecrets.cs` for Aspire-backed tests (see [aspire.md](../skills/aspire.md) section Parameter Resolution and Credential Management).
 
 **Test Data Builders (per entity):**
 ```csharp
@@ -320,7 +320,9 @@ dotnet build
 dotnet test --filter "TestCategory=Unit|TestCategory=Endpoint"
 ```
 
-The entire solution - including all test projects - must compile successfully. `dotnet restore` must succeed against the configured private feed (with `NUGET_AUTH_TOKEN` set). At Phase 4, the only tests present are the trivially-passing shells emitted alongside the contract - they must all pass (no project should fail to discover tests, fail to assembly-init, or leave the runner red). Populate external-infrastructure tests (`Integration`, `E2E`, Aspire) only when their dependency contract is wired; do not generate ignored or broadly inconclusive placeholders.
+When 5d is skipped, also run `dotnet test --project tests/Test.Architecture` and verify the code map guard is discovered and passes.
+
+The entire solution - including all test projects - must compile successfully. `dotnet restore` must succeed against the configured private feed (with `NUGET_AUTH_TOKEN` set). At Phase 4, tests other than the code map guard are trivially-passing shells emitted alongside the contract - they must all pass (no project should fail to discover tests, fail to assembly-init, or leave the runner red). Populate external-infrastructure tests (`Integration`, `E2E`, Aspire) only when their dependency contract is wired; do not generate ignored or broadly inconclusive placeholders.
 
 Developer reviews the scaffolded shape against the verification checklist below.
 
@@ -346,7 +348,7 @@ Developer reviews the scaffolded shape against the verification checklist below.
 - **No service implementations** - only interfaces + no-op stubs (Phase 5b)
 - **No API endpoints** - endpoint classes are Phase 5b
 - **No mapper implementations** - mappers are Phase 5b
-- **No test methods** - test projects exist but are empty (Phase 5a/5b write tests)
+- **No test methods except the code map guard when 5d is skipped (create its initial index at the same time)** - Phase 5a/5b write implementation tests
 
 ---
 
@@ -356,7 +358,7 @@ Developer reviews the scaffolded shape against the verification checklist below.
 - [ ] `dotnet build` succeeds from solution root
 - [ ] Every entity from `.scaffold/resource-implementation.yaml` has: DTO, entity shell, builders, and a repository contract per `repositoryContractStyle` - generic-coverable entities resolve the open-generic `IRepositoryTrxn<TEntity, TId>` / `IRepositoryQuery<TEntity, TId>` (no per-entity interface); bespoke entities have a per-aggregate contract that extends the generic pair (`per-entity` style emits both interfaces for every entity)
 - [ ] All no-op stubs satisfy their interfaces (no abstract/unimplemented methods)
-- [ ] `tests/Test.Support/` contains `WebApplicationFactoryBase` (thin adapter over `EfWebApplicationFactoryBase`), `JsonTestOptions`, `TestConstants`, and `Builders/{Entity}Builder` shells; `LocalSqlSettings` lives in the AppHost project; unit tests are flat classes (no shared unit-test base)
+- [ ] `tests/Test.Support/` contains `WebApplicationFactoryBase` (thin adapter over `EfWebApplicationFactoryBase`), `JsonTestOptions`, `TestConstants`, and `Builders/{Entity}Builder` shells; `AspireTestSecrets` exists when using Aspire; unit tests are flat classes (no shared unit-test base)
 - [ ] `tests/Test.Endpoints/CustomApiFactory.cs` and (where generated) `tests/Test.E2E/DbApiFactory.cs` derive from `WebApplicationFactoryBase<Program, {App}DbContextTrxn, {App}DbContextQuery>` (do not duplicate the swap-out logic)
 - [ ] `tests/Test.Support/Hosting/TestDatabaseContainer.cs`, `tests/Test.Integration/Infrastructure/DbContainerFixture.cs` + the lane's other store fixtures + `IntegrationTestSetup.cs` (component) and `tests/Test.Aspire/AspireTestHost.cs` + `AspireMeshLifecycle.cs` (mesh) exist for each generated tier (even when no tests reference them yet - Phase 5 fills them)
 - [ ] Test data `{Entity}DtoBuilder` returns valid DTOs
@@ -365,6 +367,7 @@ Developer reviews the scaffolded shape against the verification checklist below.
 - [ ] No local reimplementation of `<packagePrefix>.*` shared base types into application/domain/host layers (they live in feed packages or `src/Packages/<packagePrefix>.*` only)
 - [ ] `dotnet restore` exits 0. For `feed`/`hybrid`: `NUGET_AUTH_TOKEN` is set and all feed-supplied `<packagePrefix>.*` packages resolve. For `local`/`hybrid`: every layer in `localPackageLayers` exists as a project under `src/Packages/<packagePrefix>.<Layer>` and is referenced via `<ProjectReference>`
 - [ ] `dotnet test --filter "TestCategory=Unit|TestCategory=Endpoint"` exits 0 (Phase 4 shells must pass - no red, no aborted assemblies)
+- [ ] When 5d is skipped, `dotnet test --project tests/Test.Architecture` discovers the code map guard and it passes
 - [ ] Aspire AppHost starts cleanly: `dotnet run --project src/Host/Aspire/AppHost` reaches `Application started` for every registered resource with no exceptions in the dashboard, and both `/healthz/live` and `/healthz/ready` return 200 on every API/server host that exposes probes. UI resources without probes pass when their root URL renders without exception. Stub-mode external deps (`emulator`, `lazy-optional`, `no-op stub`, `deployment-only`) are acceptable; live cloud auth is not required.
 - [ ] Developer reviews the scaffolded shape against the items above
 - [ ] Token placeholders follow [placeholder-tokens.md](placeholder-tokens.md)

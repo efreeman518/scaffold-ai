@@ -30,7 +30,7 @@ For Claude Code these are skills under `.claude/skills/` (auto-discovered, sourc
 | Validate TaskFlow against current scaffold | n/a | `py -3 scripts/validate-reference.py --reference-root ..\scaffold-proof` |
 | Fold feedback / a gap back into the set | `/fold-feedback` | edit the owner file -> validate -> reinstall |
 | Golden-path extraction smoke | `/golden-path` | `py -3 tests/golden-path/run-golden-path.py --dry-run` |
-| Clean agent scratch after a merge | n/a | `py -3 scripts/clean-tmp.py`, then `--apply` |
+| Clean agent scratch after a merge | n/a | `py -3 scripts/clean-tmp.py`, then `--apply --worktree <path>` per worktree you created |
 
 ## Ground rules for instruction edits
 
@@ -39,7 +39,7 @@ For Claude Code these are skills under `.claude/skills/` (auto-discovered, sourc
 - Match the house voice: compressed, no em dash / emoji, `->` for arrows, no version numbers in baseline docs.
 - After any edit: `py -3 scripts/validate-instructions.py` must pass; reinstall affected apps with `--verify` (installs are content-aware and idempotent).
 - Before an instruction-set release: run `py -3 tests/golden-path/run-golden-path.py --package-strategy local` with a supported agent. Retain its real build, Unit, Endpoint, health, and SQL-backed CRUD output; the CI dry run is extraction-only evidence.
-- Maintainer sessions follow the same scratch rule as apps ([support/multi-agent.md](../support/multi-agent.md) section Agent Scratch): worktrees in `.tmp/worktrees/`, logs and reports in `.tmp/sessions/` or `.tmp/golden-path-runs/`, cleaned with `scripts/clean-tmp.py --apply` after the merge is verified. The golden-path workspace itself stays in the system temp folder so the maintainer `CLAUDE.md`/`AGENTS.md` cannot leak into the scaffold session; `clean-tmp.py` deletes it together with its pruned run report.
+- Maintainer sessions follow the same scratch rule as apps ([support/multi-agent.md](../support/multi-agent.md) section Agent Scratch): worktrees in `.tmp/worktrees/`, logs and reports in `.tmp/sessions/` or `.tmp/golden-path-runs/`, cleaned with `scripts/clean-tmp.py --apply --worktree <path>` (one per worktree the session created) after the merge is verified. The golden-path workspace itself stays in the system temp folder so the maintainer `CLAUDE.md`/`AGENTS.md` cannot leak into the scaffold session; `clean-tmp.py` deletes it together with its pruned run report.
 
 ### Selective rationale
 

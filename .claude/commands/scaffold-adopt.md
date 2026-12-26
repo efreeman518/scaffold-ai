@@ -33,16 +33,17 @@ Run every checkbox in `.instructions/ai/adopt-codebase.md` section Pre-Flight be
 1. Walk the Inspection Order in `.instructions/ai/adopt-codebase.md` section Inspection Order. After each pass, recap findings to the developer using the Branch Recap Format from `.instructions/ai/shared-understanding-interview.md` section Branch Recap Format, then ask them to confirm or correct.
 2. For each inferred design decision, run the Decision Confirmation Loop in `.instructions/ai/adopt-codebase.md` section Decision Confirmation Loop.
 3. Write the three artifacts under `.scaffold/` (create it if absent) per the schema/templates referenced in `.instructions/ai/adopt-codebase.md` section Output Artifacts.
-4. Write `HANDOFF.md` at project root with `workflowStatus: active`, `currentPhase: 2`, `currentSubPhase: ""`, `contractsScaffolded: false`, and a section Completed note: "Phase 1 adopted from existing codebase via `ai/adopt-codebase.md` inference." Set `scaffoldBranch`, then commit and push per `.instructions/support/OPERATIONS.md` section Git Checkpoint Protocol.
-5. Stop. The next session resumes at Phase 2 (Resource Definition) exactly as for a greenfield project.
+4. Create the code map and run its guard per `.instructions/ai/adopt-codebase.md` section Handoff to Existing Workflow.
+5. Write `HANDOFF.md` at project root with `workflowStatus: active`, `currentPhase: 2`, `currentSubPhase: ""`, `contractsScaffolded: false`, and a section Completed note: "Phase 1 adopted from existing codebase via `ai/adopt-codebase.md` inference." Set `scaffoldBranch`, then commit and push per `.instructions/support/OPERATIONS.md` section Git Checkpoint Protocol.
+6. Stop. The next session resumes at Phase 2 (Resource Definition) exactly as for a greenfield project.
 
 ## Validation Gate
 
-See `.instructions/ai/adopt-codebase.md` section Gate. Required checks: `domain-specification.yaml` validates against its schema; `UBIQUITOUS-LANGUAGE.md` and `DESIGN-DECISIONS.md` follow their templates; every `Domain.Model` entity appears in the spec; every public language term in `Domain.Model` and `Application.Models` is in the language file or explicitly excluded; every visible architectural choice (package strategy, persistence, identity, caching, gateway, multi-tenancy, hosting) has at least one `D-###`.
+See `.instructions/ai/adopt-codebase.md` section Gate. Required checks: `domain-specification.yaml` validates against its schema; `UBIQUITOUS-LANGUAGE.md` and `DESIGN-DECISIONS.md` follow their templates; every `Domain.Model` entity appears in the spec; every public language term in `Domain.Model` and `Application.Models` is in the language file or explicitly excluded; every visible architectural choice (package strategy, persistence, identity, caching, gateway, multi-tenancy, hosting) has at least one `D-###`; the code map exists, its guard passes, and existing fast CI runs it on code-map changes.
 
 ## Constraints
 
-- Write only what `.instructions/ai/adopt-codebase.md` section Output Artifacts names (the three Phase-1 files, plus the ontology output when the developer opts in), `.scaffold/INSTRUCTION-GAPS.md`, and `HANDOFF.md` at project root. **Do not modify any source code, project files, or solution files**, or files under `.instructions/`.
+- Write only what `.instructions/ai/adopt-codebase.md` section Output Artifacts names (the three Phase-1 files, plus the ontology output when the developer opts in), `.scaffold/INSTRUCTION-GAPS.md`, and `HANDOFF.md` at project root. The code map guard and its necessary test project/solution and CI wiring are also allowed. **Do not modify other source code, project files, or solution files**, or files under `.instructions/`.
 - Do not invent features or generate stubs for absent ones. If the scaffold's canonical patterns expect something the code lacks (gateway, multi-tenancy, observability), record it as a deferred `D-###` decision with `inferred-from: absence`.
 - Do not recommend refactors. Surface violations of canonical patterns as design decisions; leave code untouched.
 - Follow existing public type/property names exactly when building the language file (preserve casing).

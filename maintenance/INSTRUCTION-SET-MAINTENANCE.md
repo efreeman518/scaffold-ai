@@ -92,7 +92,7 @@ CANARIES = {
     "Verified generated shapes": "ai/SKILL.md",  # GR-18 first-party DTO-read / constructor-read discipline; ai-integration.md carries only the AI-surface cite
     "Your mono runtime and class libraries are out of sync": "support/troubleshooting.md",  # WASM mono/class-lib mismatch symptom; ui-uno-platforms.md points here for the fix
     "so mesh coverage never duplicates infrastructure graphs": "skills/testing.md",  # one-AppHost-graph-per-mesh-run rule; test-templates-aspire.md + testing-quality.md point here, never restate
-    "leftover manual snapshots": "support/context-tooling.md",  # graphify-out dated-snapshot cleanup rule; AGENTS.md (outside scan roots) carries only the concise end-of-session step + pointer
+    "A PR adding, moving or removing anything the map describes": "support/context-tooling.md",  # code map maintenance rule; workflows point here
     "package-ecosystem:": "skills/security.md",  # Dependabot opt-in config + CI-breaking caveats live once with the dependency-scanning owner; cicd.md points here
     "Pipeline order alone does not reject anonymous callers": "skills/gateway.md",  # forwarded-claims trust boundary lives with Gateway; API wiring points here
     "The relay header and settings come from one shared `ForwardedClaims` section.": "skills/gateway.md",  # Gateway and API bind one ForwardedClaims section (header, allowlist, trusted callers)

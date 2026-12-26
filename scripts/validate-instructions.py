@@ -379,7 +379,7 @@ DEPLOYMENT_HARDENING_CONTRACT_REQUIREMENTS: dict[str, tuple[str, ...]] = {
         "## Optional-tool contract",
         "never installs, enables, or requires RTK",
         "generated-project build, test, GitHub, and delivery commands",
-        "materially affects code structure, architecture, or the semantic knowledge layer",
+        "A PR adding, moving or removing anything the map describes",
     ),
     "schemas/resource-implementation.schema.json": (
         '"migrationLifecycle"',

@@ -116,21 +116,23 @@ Severity policy for `MSTEST0049` (and the generation-time verify gate that enfor
 
 | Profile | Include by default |
 |---|---|
-| `minimal` | Test.Support + Unit + Endpoint + Integration (component) for repository search and paging |
-| `balanced` | Minimal + the rest of Integration (component) + Architecture + `Test.UI` when UI model/presentation coverage exists + `Test.Mobile` when Uno is in scope |
+| `minimal` | Test.Support + Unit + Endpoint + Integration (component) for repository search and paging + Test.Architecture code map guard (see [../support/context-tooling.md](../support/context-tooling.md)) |
+| `balanced` | Minimal + the rest of Integration (component) + Architecture layering rules + `Test.UI` when UI model/presentation coverage exists + `Test.Mobile` when Uno is in scope |
 | `comprehensive` | Balanced + E2E + Aspire mesh + PlaywrightUI (incl. `WasmUI`) + Load + Benchmarks + Mutation (capability gates below) |
 
 Other files link here, never restate it. Gate: every generated tier (by profile or explicit flag) passes (default-off opt-in tiers as Inconclusive).
 
 Start balanced; add hosted UI and performance suites once slices stabilize. **Generation** (does the project exist?) follows the early capability pick + `testingProfile`; **runtime gating** (does a generated tier run?) is owned by [Capability-Gated Test Tiers](#capability-gated-test-tiers-the-early-decision-drives-the-rest).
 
-The `resource-implementation.yaml` test booleans drive **generation**: `balanced`+ implies `includeArchitectureTests`; `comprehensive` implies `includeE2ETests` + `includeAspireTests` + `includePlaywrightUITests` (plus Load/Benchmarks/Mutation) when those flags are omitted. Setting a flag explicitly overrides the profile default. `includeMobileTests` (`Test.Mobile`, Uno native Appium) and the Skia-canvas `WasmUI` bridge tier require `includeUnoUI`. Generate `Test.UI` when UI model/presentation coverage exists; it is the fast headless UI lane (UI services, presentation models, MVUX state). Do not confuse `includeE2ETests` (`Test.E2E`, WebApplicationFactory + Testcontainers database) with `includePlaywrightUITests` (`Test.PlaywrightUI`, browser-driven) - they are distinct tiers.
+The `resource-implementation.yaml` test booleans drive **generation**: `balanced`+ implies `includeArchitectureTests`; `comprehensive` implies `includeE2ETests` + `includeAspireTests` + `includePlaywrightUITests` (plus Load/Benchmarks/Mutation) when those flags are omitted. Setting a flag explicitly overrides the profile default. `includeArchitectureTests` controls layering rules; the code map guard is required in every profile per [../support/context-tooling.md](../support/context-tooling.md) (create the guard and initial index when creating test projects if 5d is skipped). `includeMobileTests` (`Test.Mobile`, Uno native Appium) and the Skia-canvas `WasmUI` bridge tier require `includeUnoUI`. Generate `Test.UI` when UI model/presentation coverage exists; it is the fast headless UI lane (UI services, presentation models, MVUX state). Do not confuse `includeE2ETests` (`Test.E2E`, WebApplicationFactory + Testcontainers database) with `includePlaywrightUITests` (`Test.PlaywrightUI`, browser-driven) - they are distinct tiers.
 
 EF query-translation correctness requires a real relational provider. Unit and endpoint tests run on the in-memory provider, which evaluates predicates, projections, owned-type filters, value-converted columns (`TenantId`, nullable typed FKs, `Email`, `Locale`) and `LIKE` in .NET, so they stay green while translation throws at runtime. Every profile therefore runs each searchable aggregate's search and paging tests against the real database in `Test.Integration`; the in-memory provider covers write plumbing only. `Test.E2E` (where generated) adds HTTP workflow coverage on top.
 
 The real provider must be the **deployed** provider. Container-backed tiers run on the resolved lane (`NonAzure` unless `{APP}_LANE=Azure`), so a green run proves query translation only for that lane's provider - shaper and translation failures are provider-specific. A change to code whose behavior can differ between providers (queries and their translation, projections, locking, collation or case rules, provider-specific SQL) runs its narrowest real-database check on every declared lane (`{APP}_LANE`), not only the local one; the full relational suites run on every declared lane at least once per release.
 
 Any assertion whose expected result crosses a time boundary pins time: an injected `FakeTimeProvider` (Microsoft.Extensions.TimeProvider.Testing) set to an explicit instant, or a fixed `now` passed to the domain ([domain-model.md](domain-model.md) section Clock). This includes recurrence generation, expiry, retention, leases, retries, scheduled-window queries and completion stamps. `TimeProvider.System` there moves the boundary between arrange and act and can change counts without a product defect.
+
+A test that compares a stored timestamp with its clock starts that clock on a whole second. PostgreSQL stores microseconds and .NET ticks are 100 ns, so an unrounded value fails equality on PostgreSQL only.
 
 ## Capability-Gated Test Tiers (the early decision drives the rest)
 
@@ -141,7 +143,7 @@ The early Phase 2 capability pick - `scaffoldMode` plus the `include*UI` / `useA
 | `api-only` / no UI | none of Test.UI / PlaywrightUI / WasmUI / Mobile | - | - |
 | UI model/presentation coverage exists | `Test.UI` / `UI` or `Presentation` (headless) | none | none |
 | `includeBlazorUI` / `includeReactUI` (+ comprehensive or `includePlaywrightUITests`) | `Test.PlaywrightUI` / `PlaywrightUI` (DOM) | none (generation-gated) | Playwright install |
-| `includeUnoUI`, Skia renderer (+ comprehensive or `includePlaywrightUITests`) | `Test.PlaywrightUI` / `WasmUI` (canvas bridge) | `{APP}_WASM_TESTS_ENABLED` (opt-out; default on) | Build WASM, Playwright install; tasks: Build WASM, Test: WASM |
+| `includeUnoUI` (+ comprehensive or `includePlaywrightUITests`) | `Test.PlaywrightUI` / `WasmUI` (canvas bridge) | `{APP}_WASM_TESTS_ENABLED` (opt-out; default on) | Build WASM, Playwright install; tasks: Build WASM, Test: WASM |
 | `includeUnoUI` (+ balanced or `includeMobileTests`) | `Test.Mobile` / `MobileUI` (Appium) | `{APP}_MOBILE_TESTS_ENABLED` (opt-IN; default off) | `tests/Test.Mobile/run-mobile-tests.ps1`; tasks: Test: Mobile |
 | `useAspire: true` (+ comprehensive or `includeAspireTests`) | `Test.Aspire` / `Aspire` (mesh) | `{APP}_RUN_ASPIRE_TESTS` (opt-out; default on) | AppHost start; task: Test: Aspire |
 
@@ -229,7 +231,7 @@ When any of `Test.Aspire`, the `WasmUI` bridge tier, or `Test.Mobile` is in scop
 | `Test.Integration` | Standalone Testcontainers (database / Redis / RabbitMQ / S3; Azurite on the Azure arm) | Component: one class vs one real store - repo CRUD/migrations, repository search and paging, tenant filter, M:N, audit-repo round-trip, broker transport, projection pipeline | [test-templates-integration.md](../templates/test-templates-integration.md), [test-templates-integration-pipeline.md](../templates/test-templates-integration-pipeline.md) |
 | `Test.Aspire` | Aspire `DistributedApplicationTestingBuilder` | Mesh: full AppHost graph over HTTP - outbox -> broker -> consumer, Azure-arm audit pipelines, Blazor-mesh smoke | [test-templates-aspire.md](../templates/test-templates-aspire.md) |
 | `Test.PlaywrightUI` | Real hosted stack (Aspire / docker-compose / preview) | Browser-driven UI - hosts both the `PlaywrightUI` DOM lane and the `WasmUI` canvas-bridge lane (`WasmUI` is a category here, not a separate project) | [testing-quality.md](testing-quality.md) section Hosted Browser UI |
-| `Test.Architecture` | EF.Testing.Architecture | Layer dependency rules | [test-templates-quality.md](../templates/test-templates-quality.md) |
+| `Test.Architecture` | MSTest; EF.Testing.Architecture when layering enabled | Code map guard (all profiles), layer dependency rules when enabled | [test-templates-quality.md](../templates/test-templates-quality.md) |
 | `Test.Load` | EF.Testing `LoadRunner` | Throughput / latency / error-rate thresholds | [test-templates-quality.md](../templates/test-templates-quality.md) |
 | `Test.Benchmarks` | BenchmarkDotNet | Per-operation micro-benchmarks | [test-templates-quality.md](../templates/test-templates-quality.md) |
 | `Test.Mutation` | Stryker.NET + MSTest | Focused mutation testing for high-value domain/service paths | [test-templates-quality.md](../templates/test-templates-quality.md) |
@@ -276,7 +278,7 @@ Microsoft.Testing.Platform (MTP) is the runner, selected in `global.json` ([solu
 - **Invocation.** `dotnet test --project <csproj>` or `--solution {SolutionName}.slnx` with MTP options: `--results-directory tests/TestResults/<project>`, `--report-trx`, `--coverage --coverage-output-format cobertura`, `--max-parallel-test-modules 1`, `--hangdump --hangdump-timeout <t>` (`Microsoft.Testing.Extensions.HangDump`), `--test-parameter key=value`. `--filter` keeps MSTest syntax. VSTest and MSBuild switches (`--logger`, `--collect`, `--blame-hang`, `-m:1`) reach the test app and fail it: build with `-m:1`, then test `--no-build`.
 - Mocks: `Moq`
 - Endpoint/E2E harness: `Microsoft.AspNetCore.Mvc.Testing`
-- Architecture: EF.Testing.Architecture
+- Architecture: MSTest code map guard in every profile (see [../support/context-tooling.md](../support/context-tooling.md)); EF.Testing.Architecture when layering enabled
 - Test infrastructure: EF.Testing, EF.IntegrationTesting (+ `.PostgreSql` / `.SqlServer` / `.Aspire`), EF.AI.Testing ([../support/ef-packages-optional.md](../support/ef-packages-optional.md) section Testing)
 - Hosted UI: `Microsoft.Playwright.MSTest`
 - Benchmarks: `BenchmarkDotNet`
@@ -296,7 +298,7 @@ Category boundaries that matter:
 
 - **`UI` / `Presentation`** fast headless UI tier (`Test.UI`) for UI services, theme/catalog logic, presentation models, MVUX state/feed tests. Never tag these `Unit`, and never reference a Uno.Sdk app head.
 - **`Aspire`** is the mesh tier (`Test.Aspire`), distinct from **`Integration`** (component, `Test.Integration`). Never tag mesh tests `Integration` - that would boot the full graph on a `--filter TestCategory=Integration` run.
-- **`PlaywrightUI`** is DOM-based browser UI (MudBlazor/React/managed-DOM Uno). **`WasmUI`** is the Skia-canvas Uno bridge tier. **`MobileUI`** is Appium. None of these is `E2E` (`E2E` is WAF + Testcontainers database).
+- **`PlaywrightUI`** is DOM-based browser UI (MudBlazor/React). **`WasmUI`** is the Uno canvas bridge tier. **`MobileUI`** is Appium. None of these is `E2E` (`E2E` is WAF + Testcontainers database).
 - **`LiveAI`** marks model-backed smoke tests; `Test.Aspire` owns them, against Azure AI Foundry. Fast AI coverage (provider selection, contract, parse guard, no-write, write, no-op fallback) uses a fake `IChatClient` in `Test.Unit` / `Test.Endpoints` and carries no AI category. `AzureFoundry` is for Azure-specific selection/provisioning only, not a second copy of a provider-neutral contract. Classification and doctrine: [ai-integration.md](ai-integration.md) -> Provider Test Tiers.
 
 ```powershell
@@ -465,7 +467,7 @@ The Docker/deadline/wait/diagnostic/cleanup mechanics live in [../templates/test
 | [../templates/test-templates-repository.md](../templates/test-templates-repository.md) | 5a | Repository write tests (in-memory unit) |
 | [../templates/test-templates-integration.md](../templates/test-templates-integration.md) | 5a | Component: `TestDatabaseContainer`, `DbContainerFixture` + per-store fixtures + `IntegrationTestSetup`, `{Entity}RepositoryIntegrationTests` |
 | [../templates/test-templates-integration-pipeline.md](../templates/test-templates-integration-pipeline.md) | 5b | Component: `RelationalAuditLogRepositoryTests`, `RabbitMqTransportTests`, `DomainEventPipelineTests` |
-| [../templates/test-templates-aspire.md](../templates/test-templates-aspire.md) | 5b | Mesh: `AspireTestHost` (lazy) + `AspireMeshLifecycle`, `OutboxMeshTests`, Azure-arm audit pipelines |
+| [../templates/test-templates-aspire.md](../templates/test-templates-aspire.md) | 5b | Mesh: `AspireTestHost` (lazy) + `AspireMeshLifecycle`, `AppHostLaneTopologyTests`, `OutboxMeshTests`, Azure-arm audit pipelines |
 | [../templates/test-templates-service.md](../templates/test-templates-service.md) | 5b | Service + mapper tests + consolidated `MapperProjectionParityTests` |
 | [../templates/test-templates-endpoint.md](../templates/test-templates-endpoint.md) | 5b | Endpoint contract tests via WAF + InMemory; `WebApplicationFactoryBase` reference |
 | [../templates/test-templates-e2e.md](../templates/test-templates-e2e.md) | 5b | `DbApiFactory` + multi-endpoint `{Entity}WorkflowTests` against the lane's Testcontainers database |

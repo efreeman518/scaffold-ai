@@ -88,7 +88,7 @@ tests/
 |-- Test.Aspire/                      # mesh: full AppHost graph over HTTP (lazy-started; Docker-gated)
 |-- Test.Endpoints/                   # WebApplicationFactory in-memory; per-endpoint contract tests
 |-- Test.E2E/                         # WebApplicationFactory + Testcontainers database; multi-endpoint workflows
-|-- Test.Architecture/                # EF.Testing.Architecture layering rules
+|-- Test.Architecture/                # code map guard (all profiles); layering rules when enabled
 |-- Test.PlaywrightUI/                # browser-driven UI tests against hosted stack (Aspire/docker-compose)
 |-- Test.Mobile/                      # Appium mobile lane when Uno native testing is in scope
 |-- Test.Load/                        # EF.Testing LoadRunner scenarios (comprehensive profile)
