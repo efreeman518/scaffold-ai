@@ -60,7 +60,22 @@ public class ApplicationDependencyTests : BaseTest
 }
 ```
 
-Other rules from the same package: `ConstructorRules.MustNotInject` (forbidden constructor dependencies), `MethodCallRules.MustNotCall(assembly, typeFullName, methodName, exemptTypes)` (IL call scan that already walks async state machines and closures), `SourceRules.NoBlockingWaits` and `SourceRules.OnePublicTypePerFile` over `SourceFiles.Enumerate(Path.Combine(RepositoryRoot.Find(), "src"))`, and `JsonContextRules.MustResolve` for source-generated JSON completeness. Pair every allow-list with `SourceRules.StaleAllowListEntries` so an entry the detector no longer flags fails the build. A rule the package cannot express (for example "call `SaveChangesAsync` only with `OptimisticConcurrencyWinner.Throw`") reads IL with Mono.Cecil, recurses into nested compiler-generated types, and ships with an async positive control the rule must report. The Throw-policy rule scans every assembly that saves (Application services and CQRS handlers, Infrastructure repositories, scheduler and worker hosts), not only Application.
+Also use `ConstructorRules.MustNotInject`, `MethodCallRules.MustNotCall(assembly, typeFullName, methodName, exemptTypes)` (includes async state machines and closures), `SourceRules.NoBlockingWaits` and `SourceRules.OnePublicTypePerFile` over `SourceFiles.Enumerate(Path.Combine(RepositoryRoot.Find(), "src"))`, and `JsonContextRules.MustResolve`. Pair every allow-list with `SourceRules.StaleAllowListEntries` so an entry the detector no longer flags fails the build. A rule the package cannot express (for example "call `SaveChangesAsync` only with `OptimisticConcurrencyWinner.Throw`") reads IL with Mono.Cecil, recurses into nested compiler-generated types, and ships with an async positive control the rule must report. The Throw-policy rule scans every assembly that saves (Application services and CQRS handlers, Infrastructure repositories, scheduler and worker hosts), not only Application.
+
+### AppHost credential guard (when Aspire enabled)
+
+In `HostingContractArchitectureTests.cs`, add:
+
+```csharp
+[TestMethod]
+public void AppHost_SecretParameters_HaveNoLiteralDefaults()
+{
+    foreach (var path in SourceFiles.Enumerate(Path.Combine(RepositoryRoot.Find(), "src", "Host", "Aspire", "AppHost")))
+        Assert.IsFalse(System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(path),
+            """AddParameter\s*\(\s*"[^"]+"\s*,\s*(?:value\s*:\s*)?"(?:\\.|[^"\\\r\n])*"\s*,\s*(?:persist\s*:\s*(?:true|false)\s*,\s*)?(?:secret\s*:\s*)?true\b"""),
+            $"Literal secret parameter default in {Path.GetFileName(path)}.");
+}
+```
 
 ### Code Map Guard
 
@@ -281,7 +296,7 @@ public sealed class AggregateBoundaryTests : BaseTest
 >
 > **MudBlazor timing:** Always `waitFor` inputs before fill and use 15 s timeout for delete dialogs as defined in [../skills/testing-quality.md](../skills/testing-quality.md) section Hosted Browser UI.
 >
-> **Base URL:** Aspire assigns dynamic ports to UI hosts, especially React/Vite apps. Resolve the base URL at run time via `PlaywrightStackFixture` below - env var when an externally hosted stack is provided, otherwise self-host the AppHost and read the UI resource's actual endpoint. **Never generate a hard-coded URL fallback, and never generate `[Ignore]`d tests pointed at a guessed URL.** Explicit `{APP}_PLAYWRIGHT_TESTS_ENABLED=false` or failed Docker preflight is inconclusive. After Docker succeeds, unresolved named endpoints and AppHost/browser failures dump diagnostics and fail red. A fixture may retry one fresh host only when every named resource is `FailedToStart`, no resource process started, and no exit code or log directory exists; capture that state, retry once, and keep every other failure red. A generic timeout is never enough to retry or become inconclusive. For Uno WASM, also pass the dynamically resolved Gateway endpoint into the app through the test-mode query string so the browser client does not fall back to a fixed dev port.
+> **Base URL:** Use `PlaywrightStackFixture` to select an explicit external URL or self-host AppHost and resolve the named UI endpoint. No fixed fallbacks or ignored tests. Opt-out or failed Docker preflight is inconclusive. Other failures dump diagnostics and fail. Retry once only with all resources `FailedToStart`, no resource process, exit code or log directory; capture that state. Generic timeout is insufficient. Pass the resolved Gateway endpoint to Uno WASM via the test-mode query string.
 
 ### File: `tests/Test.PlaywrightUI/PlaywrightStackFixture.cs`
 
@@ -327,7 +342,7 @@ public class PlaywrightStackFixture
             Environment.SetEnvironmentVariable("{APP}_ASPIRE_TESTING", "true");
             var builder = await _hostContext.RunStartupStepAsync(
                 "create Playwright Aspire test host",
-                token => DistributedApplicationTestingBuilder.CreateAsync(Type.GetType("Program, AppHost", throwOnError: true)!, cancellationToken: token),
+                token => DistributedApplicationTestingBuilder.CreateAsync(Type.GetType("Program, AppHost", throwOnError: true)!, configureBuilder: Test.Support.Hosting.AspireTestSecrets.Configure, cancellationToken: token),
                 context.CancellationToken);
             _app = await _hostContext.RunStartupStepAsync("build Playwright Aspire test host", token => builder.BuildAsync(token), context.CancellationToken);
             _hostContext.Attach(_app);

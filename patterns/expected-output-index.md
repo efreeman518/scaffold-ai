@@ -64,7 +64,7 @@ Default scaffold and TaskFlow reference app keep DTOs and mappers in `Applicatio
 |---|---|
 | Test support - shared WAF base | `tests/Test.Support/WebApplicationFactoryBase.cs` (thin adapter over `EfWebApplicationFactoryBase` from EF.IntegrationTesting) |
 | Test support - JSON options | `tests/Test.Support/JsonTestOptions.cs` |
-| Test support - shared constants | `tests/Test.Support/TestConstants.cs` (`LocalSqlSettings.cs` lives in the AppHost project) |
+| Test support - shared constants | `tests/Test.Support/TestConstants.cs` and `tests/Test.Support/Hosting/AspireTestSecrets.cs` when using Aspire |
 | Test support - builders | `tests/Test.Support/Builders/{Entity}Builder.cs`, `{Entity}DtoBuilder.cs` (one of each per entity) |
 | Unit (domain) | `tests/Test.Unit/Domain/{Entity}Tests.cs`, `{Entity}StatusTransitionTests.cs` (state machine only) |
 | Unit (mapper, per entity) | `tests/Test.Unit/Mappers/{Entity}MapperTests.cs` |

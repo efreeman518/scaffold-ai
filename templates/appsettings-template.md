@@ -214,11 +214,6 @@ This is a complete reference of all configuration sections used across the solut
 ```json
 {
   "AuthMode": "Scaffold",
-  // Fixed local-emulator credential for a run without Aspire; it opens only the developer's local container.
-  "ConnectionStrings": {
-    "{Project}DbContextTrxn": "Host=localhost;Port=35432;Database={project}db;Username=postgres;Password={postgres-password}",
-    "{Project}DbContextQuery": "Host=localhost;Port=35432;Database={project}db;Username=postgres;Password={postgres-password}"
-  },
   "OpenApiSettings": {
     "Enable": true
   },
@@ -234,8 +229,7 @@ This is a complete reference of all configuration sections used across the solut
 ## Notes
 
 - Connection string names must match what the Bootstrapper expects: `{Project}DbContextTrxn` and `{Project}DbContextQuery`
-- Base `appsettings.json` files carry no credential. A password-bearing connection string appears only in `appsettings.Development.json`, and only as the fixed local-emulator credential with its one-line reason; with Aspire that credential is the AppHost parameter instead ([aspire.md](../skills/aspire.md) section Parameter Resolution and Credential Management). Every other environment gets its connection strings from Aspire, the environment or the secret store
-- The Development connection strings show the default `NonAzure` lane (PostgreSQL). The `Azure` lane uses the SQL Server form `Server=localhost,38433;Database={project}db;User Id=sa;Password={sql-password};TrustServerCertificate=True`, with `;ApplicationIntent=ReadOnly` on the Query string only. Supply real passwords through user secrets, never committed config
+- All environments receive credentials from Aspire, environment or secret store. See [aspire.md](../skills/aspire.md) section Parameter Resolution and Credential Management.
 - With Aspire, connection strings are **injected automatically** via `.WithReference(projectDb, connectionName: ...)` - no manual config needed in development
 - Redis connection string name (`Redis1`) must match the `RedisConnectionStringName` in `CacheSettings`
 - `CacheSettings` is an array bound by EF.Cache `AddTypedCache` - each entry creates a named cache instance; `KeyNamespace` (default: the host environment name), `SchemaVersion`, `Serializer` and `Profiles` are optional per entry, and code decisions (schema version, profile durations) go in the `configure` callback

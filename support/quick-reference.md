@@ -145,7 +145,9 @@ Tools below are the **recommended human-facing inspectors** for each local Aspir
 | **Messentra** | Service Bus emulator | [messentra.com](https://www.messentra.com/) | Download installer for your OS (Win/macOS/Linux) | Options -> add connection with `Endpoint=sb://localhost;...;UseDevelopmentEmulator=true;` -> save -> Explorer `+` -> select saved connection |
 | **Cosmos Data Explorer** | Cosmos preview emulator | Bundled - no install | `WithDataExplorer(1234)` in AppHost - served from the emulator | Open `http://localhost:1234`. If it spins, check Cosmos resource health first - the explorer comes from the emulator itself. |
 
-**Connection-string defaults** (full forms in [../skills/aspire.md](../skills/aspire.md) -> *Local Explorer Tooling*):
+Retrieve passwords with `aspire secret get` (see [aspire.md](../skills/aspire.md) section Parameter Resolution and Credential Management).
+
+**Connection-string forms** (full forms in [../skills/aspire.md](../skills/aspire.md) -> *Local Explorer Tooling*):
 
 - PostgreSQL host (default lane): `Host=localhost;Port=35432;Database={project}db;Username=postgres;Password={postgres-password}`
 - RabbitMQ (default lane): the `rabbitmq` resource connection string from the Aspire dashboard; `WithManagementPlugin()` adds the management UI endpoint

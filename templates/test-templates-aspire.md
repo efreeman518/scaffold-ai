@@ -40,6 +40,34 @@ Usage rules:
 
 ---
 
+## Shared test credentials
+
+`tests/Test.Support/Hosting/AspireTestSecrets.cs` (reference `Aspire.Hosting.AppHost` in Test.Support when Aspire tests are generated):
+
+```csharp
+using Aspire.Hosting;
+using Microsoft.Extensions.Hosting;
+using System.Security.Cryptography;
+
+namespace Test.Support.Hosting;
+
+public static class AspireTestSecrets
+{
+    public static void Configure(DistributedApplicationOptions appOptions, HostApplicationBuilderSettings hostSettings)
+    {
+        appOptions.DisableDashboard = true;
+        hostSettings.EnvironmentName = "Testing";
+        hostSettings.Configuration ??= new();
+        foreach (var name in new[] { "postgres-password", "sql-password", "redis-password", "rabbitmq-password" })
+            hostSettings.Configuration["Parameters:" + name] = "aA1" + Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+        hostSettings.Configuration["Parameters:s3-access-key"] = Convert.ToHexString(RandomNumberGenerator.GetBytes(10));
+        hostSettings.Configuration["Parameters:s3-secret-key"] = Convert.ToHexString(RandomNumberGenerator.GetBytes(20));
+    }
+}
+```
+
+Match all additional graph credential parameter names and provider length limits. Use this callback in every mesh, topology and browser/WASM AppHost builder.
+
 ## AspireTestHost
 
 ### File: `tests/Test.Aspire/AspireTestHost.cs`
@@ -47,7 +75,6 @@ Usage rules:
 ```csharp
 using Aspire.Hosting;
 using Aspire.Hosting.Testing;
-using AppHost;
 using EF.IntegrationTesting.Aspire;
 using EF.Testing.Environment;
 using Microsoft.Extensions.DependencyInjection;
@@ -159,12 +186,8 @@ internal static class AspireTestHost
                 args: [],
                 configureBuilder: (appOptions, hostSettings) =>
                 {
-                    appOptions.DisableDashboard = true;
+                    AspireTestSecrets.Configure(appOptions, hostSettings);
                     appOptions.EnableResourceLogging = hostContext.IncludeResourceLogs;
-                    hostSettings.Configuration ??= new();
-                    // One shared local password backs the lane's database parameter.
-                    hostSettings.Configuration[TestHostingLane.Current.Lane == HostingLane.Azure
-                        ? "Parameters:sql-password" : "Parameters:postgres-password"] = LocalSqlSettings.SharedSaPassword;
                 },
                 cancellationToken: token),
             ct);
