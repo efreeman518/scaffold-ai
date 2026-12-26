@@ -346,7 +346,7 @@ Developer reviews the scaffolded shape against the verification checklist below.
 - **No service implementations** - only interfaces + no-op stubs (Phase 5b)
 - **No API endpoints** - endpoint classes are Phase 5b
 - **No mapper implementations** - mappers are Phase 5b
-- **No test methods except the code map guard when 5d is skipped** - Phase 5a/5b write implementation tests
+- **No test methods except the code map guard when 5d is skipped (create its initial index at the same time)** - Phase 5a/5b write implementation tests
 
 ---
 

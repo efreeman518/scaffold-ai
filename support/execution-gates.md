@@ -258,7 +258,7 @@ If targeting Android (`<tfm>-android`):
 - [ ] `<EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>`, `<AndroidEnableAssemblyCompression>false</AndroidEnableAssemblyCompression>`, and `.so` uncompressed file extension settings are set if manual ADB/Appium sideloading is used
 - [ ] Emulator host networking uses `10.0.2.2` for local backend calls (see `skills/ui-uno-platforms.md` section Emulator Host Networking)
 - [ ] MSTest/Appium mobile smoke passes when native Android UI testing is in scope: `powershell -NoProfile -File tests/Test.Mobile/run-mobile-tests.ps1`
-- [ ] **Final green rule (mobile in scope):** do not declare green until the visible mobile suite passes on its own with mobile enabled (runner sets `{APP}_MOBILE_TESTS_ENABLED=true`), and then the serial solution run exits 0 (`dotnet test .\{SolutionName}.slnx --no-build -m:1 --filter "FullyQualifiedName!~CodeMapTests"` before final validation; unfiltered afterward). Two separate passing runs, in that order. This is the canonical mobile completion gate; other files point here rather than restating it.
+- [ ] **Final green rule (mobile in scope):** do not declare green until the visible mobile suite passes on its own with mobile enabled (runner sets `{APP}_MOBILE_TESTS_ENABLED=true`), and then the serial solution run exits 0 (`dotnet test .\{SolutionName}.slnx --no-build -m:1`). Two separate passing runs, in that order. This is the canonical mobile completion gate; other files point here rather than restating it.
 
 > **Starter-library escape hatch:** If the repo currently contains only a single-TFM starter library or shell-contract scaffold instead of a real Uno multi-target app, Phase 5c for Uno must be recorded as **blocked**. `NETSDK1139` on `<tfm>-browserwasm` is expected in that scenario and is evidence that Uno scaffolding is still missing - not an environment glitch. Do not debug/workaround it; record the status as `blocked - Uno multi-target not yet created` and move on.
 
@@ -385,7 +385,7 @@ For deployment-only channels (e.g., real Azure Communication Services), record b
 Unit, service, endpoint, and integration tests already exist from Phases 5a/5b/5c. Phase 5d adds quality gate tests and runs a full regression.
 
 **New tests in this phase:**
-- Architecture tests (code map guard per [context-tooling.md](context-tooling.md); EF.Testing.Architecture layering rules when enabled)
+- Architecture tests (code map guard and initial index per [context-tooling.md](context-tooling.md); EF.Testing.Architecture layering rules when enabled)
 - Load tests (EF.Testing `LoadRunner`, if comprehensive profile)
 - Benchmarks (BenchmarkDotNet, if comprehensive profile)
 - Mutation tests (Stryker.NET, if comprehensive profile)
@@ -399,10 +399,10 @@ Required profile gate (full regression): every generated tier (by the profile or
 Commands:
 
 ```powershell
-dotnet test .\{SolutionName}.slnx --no-build -m:1 --filter "FullyQualifiedName!~CodeMapTests"
+dotnet test .\{SolutionName}.slnx --no-build -m:1
 ```
 
-This interim regression excludes only CodeMapTests until the map is written at final validation. `Test.Aspire`, `Test.PlaywrightUI`, and `WasmUI` are resource-heavy and share host/container/build surfaces, so `-m:1` is required. Required-infrastructure explicit opt-outs and Docker-unavailable preflight may be inconclusive; selected-lane startup/readiness failures remain red with diagnostics. Optional LiveAI follows [../skills/ai-integration.md](../skills/ai-integration.md) section Optional Live-Provider Classification.
+`Test.Aspire`, `Test.PlaywrightUI`, and `WasmUI` are resource-heavy and share host/container/build surfaces, so `-m:1` is required. Required-infrastructure explicit opt-outs and Docker-unavailable preflight may be inconclusive; selected-lane startup/readiness failures remain red with diagnostics. Optional LiveAI follows [../skills/ai-integration.md](../skills/ai-integration.md) section Optional Live-Provider Classification.
 
 Run mutation test prerequisites from repo root when the project exists:
 

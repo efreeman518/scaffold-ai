@@ -918,6 +918,8 @@ class ValidatorHelperTests(unittest.TestCase):
         self.assertIsNone(code.group(2))
         link = spans.fullmatch("[File](../Name%20with%20spaces.cs)")
         self.assertEqual(link.group(2), "../Name%20with%20spaces.cs")
+        link = spans.fullmatch("[File](../src/Report(Annual).cs)")
+        self.assertEqual(link.group(2), "../src/Report(Annual).cs")
 
     def test_estimate_unique_tokens_deduplicates_across_loadset_groups(self):
         with tempfile.TemporaryDirectory(prefix="tooling-loadset-") as tmp:

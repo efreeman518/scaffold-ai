@@ -172,7 +172,7 @@ Which project references which `<packagePrefix>.*` package, matching the TaskFlo
 | `{App}.Uno.Core` | EF.UI.Client | Busy, notifications, problem details, runtime base URL |
 | `Test.Support` | EF.Testing, EF.IntegrationTesting, EF.IntegrationTesting.PostgreSql, EF.IntegrationTesting.SqlServer (SQL Server arm), EF.IntegrationTesting.Aspire (`Test.Aspire` tier) | WAF adapter, `TestDatabaseContainer`, builders |
 | `Test.Unit` | EF.AI.Testing (AI in scope) plus the packages whose types the tests construct | No test framework helpers beyond EF.Testing through `Test.Support` |
-| `Test.Architecture` | EF.Testing, EF.Testing.Architecture | Architecture and source rules |
+| `Test.Architecture` | EF.Testing, EF.Testing.Architecture (optional, when layering rules are enabled by profile or flag and the private feed is available) | MSTest code map guard in every profile |
 | `Test.Endpoints`, `Test.Integration` | EF.IntegrationTesting; EF.AI.Testing (AI in scope) | |
 | `Test.Aspire` | EF.IntegrationTesting, EF.IntegrationTesting.Aspire | Mesh fixtures |
 | `Test.E2E` | EF.IntegrationTesting | |

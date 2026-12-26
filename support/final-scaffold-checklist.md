@@ -10,7 +10,7 @@ This file owns the composite final acceptance criteria. [execution-gates.md](exe
 
 ## Required Commands
 
-Create the code map and verify the existing guard per [context-tooling.md](context-tooling.md) before running the final checks. Run from the generated app root:
+Complete the code map and verify its guard per [context-tooling.md](context-tooling.md) before running the final checks. Run from the generated app root:
 
 ```powershell
 dotnet restore

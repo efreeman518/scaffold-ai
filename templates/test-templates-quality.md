@@ -97,7 +97,7 @@ public sealed class CodeMapTests
             Assert.IsTrue(new FileInfo(topicPath).Length <= 30 * 1024, $"Oversized map file: {topic}");
             var text = File.ReadAllText(topicPath);
             foreach (Match match in Regex.Matches(text, @"`([^`
-]+)`|\[[^\]\r\n]+\]\(([^)\r\n]+)\)"))
+]+)`|\[[^\]\r\n]+\]\(((?:[^()\r\n]|\([^()\r\n]*\))+)\)"))
             {
                 if (match.Groups[1].Success)
                 {
