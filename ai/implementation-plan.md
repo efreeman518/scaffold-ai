@@ -162,7 +162,7 @@ Populated during Phase 3 by analyzing `.scaffold/resource-implementation.yaml` t
 | Tool | Needed for | Phase | Install | Verified |
 |---|---|---|---|---|
 | `dotnet-ef` | EF migrations | 5a | Prefer repo-local: `dotnet new tool-manifest` then `dotnet tool install dotnet-ef`; user-global `dotnet tool install -g dotnet-ef` is acceptable | [ ] |
-| _e.g., `func`_ | _Azure Functions host_ | _5c_ | _`npm i -g azure-functions-core-tools@4`_ | _[ ]_ |
+| _e.g., `func`_ | _Azure Functions host_ | _5c_ | _`winget install --id Microsoft.Azure.FunctionsCoreTools --exact`_ | _[ ]_ |
 | _e.g., `azd`_ | _IaC deployment/dry-run packaging_ | _5d_ | _`winget install Microsoft.Azd`_ | _[ ]_ |
 | _e.g., `uno-check`_ | _Uno workload validation_ | _5c_ | _`dotnet tool install -g uno.check`_ | _[ ]_ |
 | _e.g., `wasm-tools` workload_ | _Uno browserwasm build_ | _5c_ | _`dotnet workload install wasm-tools`_ | _[ ]_ |

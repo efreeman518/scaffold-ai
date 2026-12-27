@@ -355,6 +355,8 @@ if (!isTesting)
 }
 ```
 
+**Reaching the emulator:** it accepts gateway mode only and advertises an endpoint the host cannot reach, so `CosmosClientOptions` need `ConnectionMode = Gateway` and `LimitToEndpoint = true`. The AppHost sets a flag for the hosts in run mode (`Cosmos__UseEmulator=true`), and Azure keeps the SDK defaults. Call `.WithoutHttpsCertificate()` on the emulator: on a machine without a trusted developer certificate, such as a CI runner, Aspire otherwise publishes an https endpoint while the emulator answers http.
+
 When `http://localhost:1234` spins forever, **inspect the Cosmos resource health and container logs first** - the Data Explorer is loaded from the emulator itself, so a stalled emulator presents as a stuck UI. Do not assume the explorer is broken before the gateway/emulator is healthy.
 
 ### SQL + VS Code SQL Extension
@@ -545,9 +547,10 @@ Before running `dotnet run --project src/Host/Aspire/AppHost`, confirm the subst
 7. **AI provider (only when `includeAiServices: true`):** the default `AiServices:Provider=None` needs nothing installed - the app boots with the EF.AI disabled `IChatClient`. A live run needs the selected provider's configuration present before launch (Azure endpoint/deployment, or OpenAI-compatible endpoint/model/secret key); see [ai-integration.md](ai-integration.md) -> *Local Run Preflight*. There is no on-device model runtime to install.
 8. **Functions Core Tools (only if running Azure Functions locally):**
    ```powershell
-   npm i -g azure-functions-core-tools@4 --unsafe-perm true
+   winget install --id Microsoft.Azure.FunctionsCoreTools --exact
    func --version
    ```
+   On Ubuntu, including CI, install `azure-functions-core-tools-4` from the Microsoft package feed. Do not use the npm package: on Node 26 its installer stops partway through unpacking and still exits 0, so `func` is on `PATH` without an executable. A prerequisite check runs `func --version`; finding the command is not enough.
 
 Only after the applicable checks pass, proceed to `dotnet run`.
 
