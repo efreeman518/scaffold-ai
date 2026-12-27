@@ -1576,6 +1576,8 @@ class CleanTmpTests(unittest.TestCase):
         self.assertIsNone(clean_tmp.base_pull_target(root, "main"), "with two remotes a branch without an upstream names no repository")
         self._git(root, "config", "branch.main.remote", "upstream")
         self._git(root, "config", "branch.main.merge", "refs/heads/trunk")
+        self.assertEqual(clean_tmp.base_pull_target(root, "main")[0], "main", "its own remote copy wins over the branch it tracks")
+        self._git(root, "update-ref", "-d", "refs/remotes/upstream/main")
         self.assertEqual(clean_tmp.base_pull_target(root, "main"), ("trunk", "https://github.com/acme/upstream.git"))
         self._git(root, "update-ref", "refs/remotes/gone/main", "HEAD")
         self.assertIsNone(clean_tmp.base_pull_target(root, "gone/main"), "a removed remote names no repository")
@@ -1620,6 +1622,8 @@ class CleanTmpTests(unittest.TestCase):
         self._git(root, "update-ref", "refs/remotes/origin/scaffold/app", "HEAD")
         self.assertEqual(clean_tmp.base_pull_target(root, "origin/scaffold/app"), ("scaffold/app", None))
         self.assertEqual(clean_tmp.base_pull_target(root, "main"), ("main", None))
+        self._git(root, "config", "branch.main.remote", ".")
+        self.assertEqual(clean_tmp.base_pull_target(root, "main"), ("main", None), "a local upstream is no remote")
         self.assertIsNone(clean_tmp.base_pull_target(root, "HEAD~0"))
         with contextlib.redirect_stdout(io.StringIO()) as out:
             clean_tmp.main(["--root", str(root), "--base", "HEAD~0"])

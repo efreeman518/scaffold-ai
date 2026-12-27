@@ -112,7 +112,7 @@ def is_under(path: Path, parent: Path) -> bool:
 def base_pull_target(root: Path, ref: str) -> tuple[str, str | None] | None:
     """The branch a ref names, as GitHub knows it, and the URL of its remote; None when that is unknown.
 
-    A local branch stands for its upstream. With at most one remote there is no URL: gh finds that repository
+    A local branch stands for its own remote copy, else for its upstream. With at most one remote there is no URL: gh finds that repository
     itself, also through an SSH host alias, which it cannot do for a URL it is given.
     """
     full = git(root, "rev-parse", "--symbolic-full-name", ref).stdout.strip()
@@ -121,9 +121,11 @@ def base_pull_target(root: Path, ref: str) -> tuple[str, str | None] | None:
         return None
     remote, branch = match.groups()
     if not remote:
-        upstream = git(root, "config", f"branch.{branch}.merge").stdout.strip().removeprefix("refs/heads/")
-        remote = git(root, "config", f"branch.{branch}.remote").stdout.strip()
-        branch = upstream or branch
+        # "." is a local upstream; an upstream of another name can be just the branch this one was cut from.
+        remote = git(root, "config", f"branch.{branch}.remote").stdout.strip().removeprefix(".")
+        own_copy = f"refs/remotes/{remote}/{branch}"
+        if remote and git(root, "rev-parse", "--verify", "--quiet", own_copy).returncode != 0:
+            branch = git(root, "config", f"branch.{branch}.merge").stdout.strip().removeprefix("refs/heads/") or branch
     remotes = git(root, "remote").stdout.split()
     if remote and remote not in remotes:
         return None
