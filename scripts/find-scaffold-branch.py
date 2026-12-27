@@ -24,7 +24,8 @@ import sys
 import time
 from typing import Callable
 
-from network_commands import Runner, redact, run, run_with_retry
+sys.dont_write_bytecode = True  # No __pycache__ inside an installed payload.
+from network_commands import Runner, redact, run, run_with_retry  # noqa: E402
 
 GITHUB_REMOTE = re.compile(r"^(?:https://(?:[^@/\s]+@)?github\.com/|(?:ssh://)?git@github\.com[:/])"
                            r"(?P<repo>[^/\s]+/[^/\s]+?)(?:\.git)?/?$", re.IGNORECASE)

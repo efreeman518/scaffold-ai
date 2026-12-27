@@ -16,14 +16,17 @@ from typing import Callable
 
 Runner = Callable[[list[str]], subprocess.CompletedProcess]
 
-# Transient network faults worth another try; anything else fails fast. Rate limits (HTTP 429,
-# "rate limit") are not retried: gh exposes no Retry-After, and GitHub's limits outlast a short backoff.
+# Transient network faults worth another try; anything else fails fast. The last line is the Windows
+# socket wording that gh prints.
 TRANSIENT = re.compile(r"timed? ?out|connection (was |to \S+ )?(reset|refused|closed)|could not resolve host|"
                        r"error connecting to|failed to connect to|network is unreachable|: EOF\b|"
                        r"temporarily unavailable|(HTTP|error:) 50[0234]\b|TLS handshake|no such host|unexpected EOF|"
-                       r"\b50[0234] (Bad Gateway|Internal Server Error|Service Unavailable|Gateway Timeout)",
+                       r"\b50[0234] (Bad Gateway|Internal Server Error|Service Unavailable|Gateway Timeout)|"
+                       r"forcibly closed|actively refused|did not properly respond",
                        re.IGNORECASE)
-RATE_LIMITED = re.compile(r"rate limit|\b429\b", re.IGNORECASE)
+# Never retried, whatever else the message says. Rate limits: gh exposes no Retry-After, and GitHub's
+# limits outlast a short backoff. A refused certificate stays refused.
+PERMANENT = re.compile(r"rate limit|\b429\b|certificate|x509", re.IGNORECASE)
 ATTEMPTS = 3
 TIMEOUT_SECONDS = 120
 # English messages for the classifier, and no credential prompt (terminal or Git Credential Manager)
@@ -81,7 +84,7 @@ def run_with_retry(runner: Runner, cmd: list[str], sleep: Callable[[float], None
         proc = runner(cmd)
         stderr = proc.stderr or ""
         if (proc.returncode == 0 or attempt == ATTEMPTS
-                or not TRANSIENT.search(stderr) or RATE_LIMITED.search(stderr)):
+                or not TRANSIENT.search(stderr) or PERMANENT.search(stderr)):
             return proc
         delay = 2 ** attempt + random.uniform(0, 1)
         print(f"retry {attempt}/{ATTEMPTS - 1} in {delay:.1f}s: {' '.join(cmd)}: {redact(stderr.strip())}", file=sys.stderr)

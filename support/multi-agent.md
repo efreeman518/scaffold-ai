@@ -111,7 +111,7 @@ Cleanup runs after the merge is verified, never before:
 
 1. Confirm the work merged: PR state `MERGED`, or the worktree `HEAD` is an ancestor of the branch it was integrated into (pass that branch to `clean-tmp.py --base` when it is not the default branch).
 2. `git worktree remove .tmp/worktrees/<slug>-<suffix>` without `--force`, then delete the branch: `git branch -d <type>/<slug>-<suffix>`, or, after a squash or rebase merge, which `-d` refuses, `git branch -D` once the PR shows `MERGED` and `git log <headRefOid>..<branch>` is empty. A worktree with uncommitted or untracked changes stays and is reported; a discarded worker's unmerged branch is deleted only with the developer's approval.
-3. `git worktree prune`, then delete `.tmp/sessions/<session-id>/` once every worktree it served is gone.
+3. `git worktree prune` when no registration with a missing directory holds unmerged work, then delete `.tmp/sessions/<session-id>/` once every worktree it served is gone.
 
 [../scripts/clean-tmp.py](../scripts/clean-tmp.py) applies the worktree rules (it deletes no branch): run it bare for a dry-run report, then with `--apply` and one `--worktree <path>` per worktree this session or run created. With `--worktree` it handles only the named worktrees and exits 1 if one had to stay; old session folders are removed by a run with `--apply` alone, which removes no worktree: a session owns only the worktrees it created, and a fresh worktree another session just made also looks merged.
 

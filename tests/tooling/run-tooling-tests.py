@@ -1559,13 +1559,56 @@ class CleanTmpTests(unittest.TestCase):
             self.assertIn("merged PR head", clean_tmp.merged_reason(root, head, "feature/mine", "main", True))
         command = gh.call_args.args[0]
         self.assertEqual(command[command.index("--base") + 1], "main")
+        self.assertNotIn("--repo", command)
+        self.assertEqual(gh.call_args.kwargs["cwd"], str(root), "gh reads the repository from the folder it runs in")
+
+    def test_squash_merge_is_looked_up_in_the_repository_of_the_base(self):
+        root = self._repo_with_worktrees()
+        self._git(root, "remote", "add", "upstream", "https://user:token@github.com/acme/upstream.git")
+        self._git(root, "commit", "--allow-empty", "-m", "work")
+        self._git(root, "update-ref", "refs/remotes/upstream/main", "HEAD~1")
+        with mock.patch.object(clean_tmp, "run", return_value=subprocess.CompletedProcess([], 0, "[]", "")) as gh, \
+                mock.patch.object(clean_tmp.shutil, "which", return_value="gh"):
+            self.assertIsNone(clean_tmp.merged_reason(root, clean_tmp.git(root, "rev-parse", "HEAD").stdout.strip(), "work", "upstream/main", True))
+        command = gh.call_args.args[0]
+        self.assertEqual(command[command.index("--repo") + 1], "https://github.com/acme/upstream.git")
+
+    def test_missing_directory_keeps_its_registration_until_merged(self):
+        root = self._repo_with_worktrees()
+        lost = root / ".tmp" / "worktrees" / "lost"
+        self._git(root, "worktree", "add", "--detach", str(lost))
+        self._git(lost, "commit", "--allow-empty", "-m", "only here")
+        head = clean_tmp.git(lost, "rev-parse", "HEAD").stdout.strip()
+        shutil.rmtree(lost)
+        args = ["--root", str(root), "--base", "main", "--no-gh", "--apply"]
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(clean_tmp.main(args + ["--worktree", str(lost)]), 1)
+            self.assertEqual(clean_tmp.main(args), 0)
+        self.assertEqual(len(clean_tmp.list_worktrees(clean_tmp.main_checkout(root))), 2)
+        self._git(root, "merge", "--ff-only", head)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(clean_tmp.main(args), 0)
+        self.assertEqual(len(clean_tmp.list_worktrees(clean_tmp.main_checkout(root))), 1)
+
+    def test_worktree_without_its_git_file_is_kept(self):
+        root = self._repo_with_worktrees("mine")
+        mine = root / ".tmp" / "worktrees" / "mine"
+        (mine / ".git").unlink()
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            code = clean_tmp.main(["--root", str(root), "--base", "main", "--no-gh", "--apply", "--worktree", str(mine)])
+        self.assertEqual(code, 1)
+        self.assertIn(".git file is missing", out.getvalue())
+        self.assertTrue(mine.exists())
 
     def test_base_branch_name(self):
         root = self._repo_with_worktrees()
         self._git(root, "update-ref", "refs/remotes/origin/scaffold/app", "HEAD")
-        self.assertEqual(clean_tmp.branch_name(root, "origin/scaffold/app"), "scaffold/app")
-        self.assertEqual(clean_tmp.branch_name(root, "main"), "main")
-        self.assertIsNone(clean_tmp.branch_name(root, "HEAD~0"))
+        self.assertEqual(clean_tmp.base_pull_target(root, "origin/scaffold/app"), ("scaffold/app", None))
+        self.assertEqual(clean_tmp.base_pull_target(root, "main"), ("main", None))
+        self.assertIsNone(clean_tmp.base_pull_target(root, "HEAD~0"))
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            clean_tmp.main(["--root", str(root), "--base", "HEAD~0"])
+        self.assertIn("is not a branch", out.getvalue())
 
     def test_rejects_negative_retention(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
@@ -1720,7 +1763,10 @@ class FindScaffoldBranchTests(unittest.TestCase):
                     "dial tcp: lookup api.github.com: no such host", "error connecting to api.github.com",
                     "fatal: unable to access: Recv failure: Connection was reset",
                     "Failed to connect to github.com port 443", 'Post "https://api.github.com/graphql": EOF',
-                    "Connection to github.com closed by remote host."):
+                    "Connection to github.com closed by remote host.",
+                    "wsarecv: An existing connection was forcibly closed by the remote host.",
+                    "connectex: No connection could be made because the target machine actively refused it.",
+                    "connectex: the connected party did not properly respond after a period of time"):
             ok, calls = self.find({"scaffold/app": [self.pr("OPEN")]}, failures={"gh repo view": [(1, err)]})
             self.assertEqual((ok["result"], self.count(calls, ["gh", "repo", "view"])), ("live", 2), err)
 
