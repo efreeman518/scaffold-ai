@@ -1565,6 +1565,7 @@ class CleanTmpTests(unittest.TestCase):
     def test_squash_merge_is_looked_up_in_the_repository_of_the_base(self):
         root = self._repo_with_worktrees()
         self._git(root, "remote", "add", "upstream", "https://user:token@github.com/acme/upstream.git")
+        self._git(root, "remote", "add", "origin", "https://github.com/me/fork.git")
         self._git(root, "commit", "--allow-empty", "-m", "work")
         self._git(root, "update-ref", "refs/remotes/upstream/main", "HEAD~1")
         with mock.patch.object(clean_tmp, "run", return_value=subprocess.CompletedProcess([], 0, "[]", "")) as gh, \
@@ -1572,11 +1573,23 @@ class CleanTmpTests(unittest.TestCase):
             self.assertIsNone(clean_tmp.merged_reason(root, clean_tmp.git(root, "rev-parse", "HEAD").stdout.strip(), "work", "upstream/main", True))
         command = gh.call_args.args[0]
         self.assertEqual(command[command.index("--repo") + 1], "https://github.com/acme/upstream.git")
+        self.assertIsNone(clean_tmp.base_pull_target(root, "main"), "with two remotes a branch without an upstream names no repository")
+        self._git(root, "config", "branch.main.remote", "upstream")
+        self._git(root, "config", "branch.main.merge", "refs/heads/trunk")
+        self.assertEqual(clean_tmp.base_pull_target(root, "main"), ("trunk", "https://github.com/acme/upstream.git"))
+        self._git(root, "update-ref", "refs/remotes/gone/main", "HEAD")
+        self.assertIsNone(clean_tmp.base_pull_target(root, "gone/main"), "a removed remote names no repository")
 
     def test_missing_directory_keeps_its_registration_until_merged(self):
         root = self._repo_with_worktrees()
         lost = root / ".tmp" / "worktrees" / "lost"
-        self._git(root, "worktree", "add", "--detach", str(lost))
+        # Neither a merged registration beside it nor an unmerged one elsewhere shares its fate.
+        merged, outside = root / ".tmp" / "worktrees" / "merged", root / "outside"
+        for path in (lost, merged, outside):
+            self._git(root, "worktree", "add", "--detach", str(path))
+        self._git(outside, "commit", "--allow-empty", "-m", "only there")
+        shutil.rmtree(merged)
+        shutil.rmtree(outside)
         self._git(lost, "commit", "--allow-empty", "-m", "only here")
         head = clean_tmp.git(lost, "rev-parse", "HEAD").stdout.strip()
         shutil.rmtree(lost)
@@ -1584,11 +1597,12 @@ class CleanTmpTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(clean_tmp.main(args + ["--worktree", str(lost)]), 1)
             self.assertEqual(clean_tmp.main(args), 0)
-        self.assertEqual(len(clean_tmp.list_worktrees(clean_tmp.main_checkout(root))), 2)
+        registered = lambda: [Path(e["worktree"]).name for e in clean_tmp.list_worktrees(clean_tmp.main_checkout(root))[1:]]
+        self.assertEqual(sorted(registered()), ["lost", "outside"])
         self._git(root, "merge", "--ff-only", head)
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(clean_tmp.main(args), 0)
-        self.assertEqual(len(clean_tmp.list_worktrees(clean_tmp.main_checkout(root))), 1)
+        self.assertEqual(registered(), ["outside"])
 
     def test_worktree_without_its_git_file_is_kept(self):
         root = self._repo_with_worktrees("mine")
@@ -1602,13 +1616,14 @@ class CleanTmpTests(unittest.TestCase):
 
     def test_base_branch_name(self):
         root = self._repo_with_worktrees()
+        self._git(root, "remote", "add", "origin", "git@work-alias:acme/app.git")
         self._git(root, "update-ref", "refs/remotes/origin/scaffold/app", "HEAD")
         self.assertEqual(clean_tmp.base_pull_target(root, "origin/scaffold/app"), ("scaffold/app", None))
         self.assertEqual(clean_tmp.base_pull_target(root, "main"), ("main", None))
         self.assertIsNone(clean_tmp.base_pull_target(root, "HEAD~0"))
         with contextlib.redirect_stdout(io.StringIO()) as out:
             clean_tmp.main(["--root", str(root), "--base", "HEAD~0"])
-        self.assertIn("is not a branch", out.getvalue())
+        self.assertIn("names no branch of a known remote", out.getvalue())
 
     def test_rejects_negative_retention(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
@@ -1744,7 +1759,9 @@ class FindScaffoldBranchTests(unittest.TestCase):
     def test_failed_or_unreadable_queries_ask_without_retry(self):
         for failure in ((1, "HTTP 401: Bad credentials"), (127, "gh not found on PATH"), (1, "HTTP 429: Too Many Requests"),
                         (1, "API rate limit exceeded (HTTP 403)"), (1, "HTTP 502: Bad Gateway (secondary rate limit)"),
-                        (1, "Could not resolve to a Repository with the name 'acme/api-502'")):
+                        (1, "Could not resolve to a Repository with the name 'acme/api-502'"),
+                        (1, "TLS handshake failed: x509: certificate signed by unknown authority"),
+                        (1, "SSL certificate problem: unable to get local issuer certificate; connection closed")):
             outcome, calls = self.find({"scaffold/app": []}, failures={"gh pr list": [failure]})
             self.assertEqual(outcome["result"], "ask", failure)
             self.assertEqual(self.count(calls, ["gh", "pr", "list"]), 1, failure)
@@ -1762,6 +1779,7 @@ class FindScaffoldBranchTests(unittest.TestCase):
         for err in ("HTTP 500: Internal Server Error", "non-200 OK status code: 502 Bad Gateway",
                     "dial tcp: lookup api.github.com: no such host", "error connecting to api.github.com",
                     "fatal: unable to access: Recv failure: Connection was reset",
+                    "unable to access 'https://github.com/acme/certificate-service.git/': Could not resolve host: github.com",
                     "Failed to connect to github.com port 443", 'Post "https://api.github.com/graphql": EOF',
                     "Connection to github.com closed by remote host.",
                     "wsarecv: An existing connection was forcibly closed by the remote host.",

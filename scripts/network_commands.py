@@ -26,7 +26,7 @@ TRANSIENT = re.compile(r"timed? ?out|connection (was |to \S+ )?(reset|refused|cl
                        re.IGNORECASE)
 # Never retried, whatever else the message says. Rate limits: gh exposes no Retry-After, and GitHub's
 # limits outlast a short backoff. A refused certificate stays refused.
-PERMANENT = re.compile(r"rate limit|\b429\b|certificate|x509", re.IGNORECASE)
+PERMANENT = re.compile(r"rate limit|\b429\b|certificate (problem|verif)|verify certificate|x509: ", re.IGNORECASE)
 ATTEMPTS = 3
 TIMEOUT_SECONDS = 120
 # English messages for the classifier, and no credential prompt (terminal or Git Credential Manager)

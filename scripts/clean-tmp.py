@@ -11,10 +11,10 @@ Applies the rules in support/multi-agent.md section Agent Scratch:
   Merged worktrees nobody named, locked worktrees and unregistered directories are
   reported, not touched: a fresh worktree another session just created is also an
   ancestor of the base. A worktree whose directory is gone needs the same merge check
-  before its registration goes, which can be all that keeps a detached commit.
+  before its registration goes, which can be all that keeps a detached commit; a run without
+  --worktree removes such registrations too. Registrations outside `.tmp/worktrees/` are not touched.
 - With --worktree, only the named worktrees are handled: nothing below runs, no other worktree is
   looked up, and one that has to stay makes `--apply` exit 1. A name that is not registered always exits 1.
-- Without it, `git worktree prune` once every registration whose directory is gone is merged.
 - `.tmp/sessions/*` (a run without --worktree): removed when nothing inside changed for --session-days days, and only
   once no worktree remains under `.tmp/worktrees/` (open work may still need its logs).
 - `.tmp/golden-path-runs/*` (maintainer repo, a run without --worktree): keep the newest --keep-runs reports and
@@ -110,16 +110,26 @@ def is_under(path: Path, parent: Path) -> bool:
 
 
 def base_pull_target(root: Path, ref: str) -> tuple[str, str | None] | None:
-    """The branch a ref names, as GitHub knows it, and its remote's URL; None for a tag or a commit.
+    """The branch a ref names, as GitHub knows it, and the URL of its remote; None when that is unknown.
 
-    A local branch has no remote of its own, so gh picks the repository.
+    A local branch stands for its upstream. With at most one remote there is no URL: gh finds that repository
+    itself, also through an SSH host alias, which it cannot do for a URL it is given.
     """
     full = git(root, "rev-parse", "--symbolic-full-name", ref).stdout.strip()
     match = re.match(r"refs/(?:heads|remotes/([^/]+))/(.+)$", full)
     if not match:
         return None
-    url = git(root, "remote", "get-url", match.group(1)).stdout.strip() if match.group(1) else ""
-    return match.group(2), redact(url) or None
+    remote, branch = match.groups()
+    if not remote:
+        upstream = git(root, "config", f"branch.{branch}.merge").stdout.strip().removeprefix("refs/heads/")
+        remote = git(root, "config", f"branch.{branch}.remote").stdout.strip()
+        branch = upstream or branch
+    remotes = git(root, "remote").stdout.split()
+    if remote and remote not in remotes:
+        return None
+    if len(remotes) < 2:
+        return branch, None
+    return (branch, redact(git(root, "remote", "get-url", remote).stdout.strip())) if remote else None
 
 
 def merged_reason(root: Path, head: str, branch: str | None, base: str, use_gh: bool) -> str | None:
@@ -162,7 +172,6 @@ def clean_worktrees(root: Path, base: str, apply: bool, use_gh: bool, named: lis
     scratch = root / ".tmp" / "worktrees"
     failures = 0
     remaining = 0
-    prune = True
     entries = [e for e in list_worktrees(root) if is_under(Path(e["worktree"]), scratch)]
     registered = {path_key(Path(e["worktree"])) for e in entries}
     owned, unknown = named_worktrees(root, named, registered)
@@ -193,12 +202,10 @@ def clean_worktrees(root: Path, base: str, apply: bool, use_gh: bool, named: lis
                     kept = f"not merged into {base}"
                 elif not named and not missing:
                     kept = f"{reason}, but not named with --worktree; its session cleans it up"
-        if "prunable" in entry and kept:
-            prune = False
-        if missing and not named and not kept:
-            print(f"  [prune] {rel} (directory missing, {reason})")
-            continue
-        remaining += 1
+        if missing and not kept:
+            reason = f"directory missing, {reason}"
+        else:
+            remaining += 1
         if kept:
             print(f"  [keep]  {rel} ({kept})")
             if named and apply:
@@ -220,11 +227,6 @@ def clean_worktrees(root: Path, base: str, apply: bool, use_gh: bool, named: lis
             if child.is_dir() and path_key(child) not in registered:
                 remaining += 1
                 print(f"  [keep]  {child.relative_to(root).as_posix()} (not a registered worktree; inspect and delete by hand)")
-    if apply and prune:
-        pruned = git(root, "worktree", "prune")
-        if pruned.returncode != 0:
-            print(f"  [fail]  git worktree prune: {pruned.stderr.strip()}")
-            failures += 1
     return failures, remaining
 
 
@@ -343,7 +345,7 @@ def main(argv: list[str] | None = None) -> int:
     mode = "apply" if args.apply else "dry run"
     print(f"== clean-tmp ({mode}) root={root} base={base} ==")
     if not args.no_gh and not base_pull_target(root, base):
-        print(f"[warn] {base} is not a branch, so squash-merged work cannot be recognized; pass --base <branch>")
+        print(f"[warn] {base} names no branch of a known remote, so squash-merged work cannot be recognized; pass --base <remote>/<branch>")
     print("worktrees:")
     failures, open_worktrees = clean_worktrees(root, base, args.apply, use_gh=not args.no_gh, named=args.worktree)
     if not args.worktree:
