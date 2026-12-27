@@ -39,7 +39,7 @@ See `.instructions/ai/adopt-codebase.md` section Gate. Required checks: `domain-
 
 ## Constraints
 
-- Write only what `.instructions/ai/adopt-codebase.md` section Output Artifacts names (the three Phase-1 files, plus the ontology output when the developer opts in), `.scaffold/INSTRUCTION-GAPS.md`, and `HANDOFF.md` at project root. The code map guard and its necessary test project/solution and CI wiring are also allowed. **Do not modify other source code, project files, or solution files**, or files under `.instructions/`.
+- Write only what `.instructions/ai/adopt-codebase.md` section Output Artifacts names (the three Phase-1 files, plus the ontology output when the developer opts in), `.scaffold/INSTRUCTION-GAPS.md`, and `HANDOFF.md` at project root. The code map (`docs/code-map/`), its guard and the guard's necessary test project/solution and CI wiring are also allowed. **Do not modify other source code, project files, or solution files**, or files under `.instructions/`.
 - Do not invent features or generate stubs for absent ones. If the scaffold's canonical patterns expect something the code lacks (gateway, multi-tenancy, observability), record it as a deferred `D-###` decision with `inferred-from: absence`.
 - Do not recommend refactors. Surface violations of canonical patterns as design decisions; leave code untouched.
 - Follow existing public type/property names exactly when building the language file (preserve casing).

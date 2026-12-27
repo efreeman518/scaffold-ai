@@ -622,7 +622,7 @@ Uno.Sdk projects (`<Project Sdk="Uno.Sdk/..."`) do not expose the `GetTargetPath
 
 Do not register the Uno SDK project directly. Host browserwasm through the ASP.NET Core wrapper under `src/Host/{Project}.Uno.WasmHost/`, then register that wrapper in AppHost. The wrapper participates in Aspire, so AppHost-backed `WasmUI` tests can start Gateway/API/resources and resolve the UI URL from the wrapper resource's named endpoint.
 
-If a legacy scaffold already added the Uno SDK project to AppHost, remove that direct `ProjectReference` / `AddDotnetProject` pair and replace it with the wrapper host. Running Uno separately is only a temporary manual diagnostic path, not the scaffold pattern.
+If a legacy scaffold already added the Uno SDK project to AppHost, remove that direct `ProjectReference` and its registration (`AddDotnetProject`, or `AddProject` in older scaffolds) and replace it with the wrapper host. Running Uno separately is only a temporary manual diagnostic path, not the scaffold pattern.
 
 ---
 

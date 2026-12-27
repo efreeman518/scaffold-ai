@@ -57,6 +57,9 @@ validator = load_module("validator", REPO_ROOT / "scripts" / "validate-instructi
 reference_validator = load_module("reference_validator", REPO_ROOT / "scripts" / "validate-reference.py")
 goldenpath = load_module("goldenpath", REPO_ROOT / "tests" / "golden-path" / "run-golden-path.py")
 ontology = load_module("ontology", REPO_ROOT / "scripts" / "generate-ontology.py")
+sys.path.insert(0, str(REPO_ROOT / "scripts"))  # as when a script runs directly: it imports its sibling module
+import network_commands  # noqa: E402
+
 clean_tmp = load_module("clean_tmp", REPO_ROOT / "scripts" / "clean-tmp.py")
 find_branch = load_module("find_branch", REPO_ROOT / "scripts" / "find-scaffold-branch.py")
 
@@ -1506,10 +1509,13 @@ class CleanTmpTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(clean_tmp.main(args), 0)
         self.assertTrue((worktrees / "merged").exists(), "dry run must not remove anything")
-        self.assertEqual(len(list(runs.iterdir())), 3)
 
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(clean_tmp.main(args + ["--apply"]), 1, "a named worktree that has to stay is not a success")
+        self.assertNotIn("others-", out.getvalue(), "another session's worktree is not looked up")
+        self.assertEqual(len(list(runs.iterdir())), 3, "naming a worktree limits the run to it")
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(clean_tmp.main(args + ["--apply"]), 0)
+            self.assertEqual(clean_tmp.main(["--root", str(root), "--base", "main", "--no-gh", "--keep-runs", "1", "--apply"]), 0)
         self.assertFalse((worktrees / "merged").exists())
         self.assertTrue((worktrees / "dirty" / "scratch.txt").exists())
         self.assertTrue((worktrees / "unmerged" / "unmerged.txt").exists())
@@ -1520,14 +1526,108 @@ class CleanTmpTests(unittest.TestCase):
         self.assertFalse(old.exists())
         self.assertTrue(stale_session.exists(), "sessions stay while dirty/unmerged worktrees remain")
 
-    def test_rejects_worktree_that_is_not_registered(self):
+    def _repo_with_worktrees(self, *slugs: str) -> Path:
         root = Path(tempfile.mkdtemp(prefix="tooling-clean-"))
         self.addCleanup(shutil.rmtree, root, ignore_errors=True)
         self._git(root, "init", "-b", "main")
         self._git(root, "commit", "--allow-empty", "-m", "base")
-        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
-            clean_tmp.main(["--root", str(root), "--base", "main", "--no-gh",
-                            "--worktree", str(root / ".tmp" / "worktrees" / "typo")])
+        for slug in slugs:
+            self._git(root, "worktree", "add", str(root / ".tmp" / "worktrees" / slug), "-b", f"feature/{slug}")
+        return root
+
+    def test_unregistered_name_fails_but_the_others_are_removed(self):
+        root = self._repo_with_worktrees("mine", "gone")
+        shutil.rmtree(root / ".tmp" / "worktrees" / "gone")
+        # Relative names are read from the main checkout, wherever the command runs.
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            code = clean_tmp.main(["--root", str(root), "--base", "main", "--no-gh", "--apply", "--worktree", ".tmp/worktrees/typo",
+                                   "--worktree", ".tmp/worktrees/mine", "--worktree", ".tmp/worktrees/gone"])
+        self.assertEqual(code, 1)
+        self.assertIn("typo is not a registered worktree", out.getvalue())
+        self.assertFalse((root / ".tmp" / "worktrees" / "mine").exists())
+        self.assertEqual(len(clean_tmp.list_worktrees(clean_tmp.main_checkout(root))), 1)
+
+    def test_squash_merge_counts_only_into_the_base_and_survives_a_transient_failure(self):
+        root = self._repo_with_worktrees("mine")
+        mine = root / ".tmp" / "worktrees" / "mine"
+        self._git(mine, "commit", "--allow-empty", "-m", "work")
+        head = clean_tmp.git(mine, "rev-parse", "HEAD").stdout.strip()
+        answers = [subprocess.CompletedProcess([], 1, "", "HTTP 503"),
+                   subprocess.CompletedProcess([], 0, json.dumps([{"headRefOid": head}]), "")]
+        with mock.patch.object(clean_tmp, "run", side_effect=answers) as gh, mock.patch.object(clean_tmp.shutil, "which", return_value="gh"), \
+                mock.patch.object(network_commands.run_with_retry, "__defaults__", (lambda _s: None,)), contextlib.redirect_stderr(io.StringIO()):
+            self.assertIn("merged PR head", clean_tmp.merged_reason(root, head, "feature/mine", "main", True))
+        command = gh.call_args.args[0]
+        self.assertEqual(command[command.index("--base") + 1], "main")
+        self.assertNotIn("--repo", command)
+        self.assertEqual(gh.call_args.kwargs["cwd"], str(root), "gh reads the repository from the folder it runs in")
+
+    def test_squash_merge_is_looked_up_in_the_repository_of_the_base(self):
+        root = self._repo_with_worktrees()
+        self._git(root, "remote", "add", "upstream", "https://user:token@github.com/acme/upstream.git")
+        self._git(root, "remote", "add", "origin", "https://github.com/me/fork.git")
+        self._git(root, "commit", "--allow-empty", "-m", "work")
+        self._git(root, "update-ref", "refs/remotes/upstream/main", "HEAD~1")
+        with mock.patch.object(clean_tmp, "run", return_value=subprocess.CompletedProcess([], 0, "[]", "")) as gh, \
+                mock.patch.object(clean_tmp.shutil, "which", return_value="gh"):
+            self.assertIsNone(clean_tmp.merged_reason(root, clean_tmp.git(root, "rev-parse", "HEAD").stdout.strip(), "work", "upstream/main", True))
+        command = gh.call_args.args[0]
+        self.assertEqual(command[command.index("--repo") + 1], "https://github.com/acme/upstream.git")
+        self.assertIsNone(clean_tmp.base_pull_target(root, "main"), "with two remotes a branch without an upstream names no repository")
+        self._git(root, "config", "branch.main.remote", "upstream")
+        self._git(root, "config", "branch.main.merge", "refs/heads/trunk")
+        self.assertEqual(clean_tmp.base_pull_target(root, "main")[0], "main", "its own remote copy wins over the branch it tracks")
+        self._git(root, "update-ref", "-d", "refs/remotes/upstream/main")
+        self.assertEqual(clean_tmp.base_pull_target(root, "main"), ("trunk", "https://github.com/acme/upstream.git"))
+        self._git(root, "update-ref", "refs/remotes/gone/main", "HEAD")
+        self.assertIsNone(clean_tmp.base_pull_target(root, "gone/main"), "a removed remote names no repository")
+
+    def test_missing_directory_keeps_its_registration_until_merged(self):
+        root = self._repo_with_worktrees()
+        lost = root / ".tmp" / "worktrees" / "lost"
+        # Neither a merged registration beside it nor an unmerged one elsewhere shares its fate.
+        merged, outside = root / ".tmp" / "worktrees" / "merged", root / "outside"
+        for path in (lost, merged, outside):
+            self._git(root, "worktree", "add", "--detach", str(path))
+        self._git(outside, "commit", "--allow-empty", "-m", "only there")
+        shutil.rmtree(merged)
+        shutil.rmtree(outside)
+        self._git(lost, "commit", "--allow-empty", "-m", "only here")
+        head = clean_tmp.git(lost, "rev-parse", "HEAD").stdout.strip()
+        shutil.rmtree(lost)
+        args = ["--root", str(root), "--base", "main", "--no-gh", "--apply"]
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(clean_tmp.main(args + ["--worktree", str(lost)]), 1)
+            self.assertEqual(clean_tmp.main(args), 0)
+        registered = lambda: [Path(e["worktree"]).name for e in clean_tmp.list_worktrees(clean_tmp.main_checkout(root))[1:]]
+        self.assertEqual(sorted(registered()), ["lost", "outside"])
+        self._git(root, "merge", "--ff-only", head)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(clean_tmp.main(args), 0)
+        self.assertEqual(registered(), ["outside"])
+
+    def test_worktree_without_its_git_file_is_kept(self):
+        root = self._repo_with_worktrees("mine")
+        mine = root / ".tmp" / "worktrees" / "mine"
+        (mine / ".git").unlink()
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            code = clean_tmp.main(["--root", str(root), "--base", "main", "--no-gh", "--apply", "--worktree", str(mine)])
+        self.assertEqual(code, 1)
+        self.assertIn(".git file is missing", out.getvalue())
+        self.assertTrue(mine.exists())
+
+    def test_base_branch_name(self):
+        root = self._repo_with_worktrees()
+        self._git(root, "remote", "add", "origin", "git@work-alias:acme/app.git")
+        self._git(root, "update-ref", "refs/remotes/origin/scaffold/app", "HEAD")
+        self.assertEqual(clean_tmp.base_pull_target(root, "origin/scaffold/app"), ("scaffold/app", None))
+        self.assertEqual(clean_tmp.base_pull_target(root, "main"), ("main", None))
+        self._git(root, "config", "branch.main.remote", ".")
+        self.assertEqual(clean_tmp.base_pull_target(root, "main"), ("main", None), "a local upstream is no remote")
+        self.assertIsNone(clean_tmp.base_pull_target(root, "HEAD~0"))
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            clean_tmp.main(["--root", str(root), "--base", "HEAD~0"])
+        self.assertIn("names no branch of a known remote", out.getvalue())
 
     def test_rejects_negative_retention(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
@@ -1654,7 +1754,7 @@ class FindScaffoldBranchTests(unittest.TestCase):
             self.assertIn("no default branch", find_branch.find(no_default, sleep=lambda _s: None)["reason"], empty)
         leaky = (128, "fatal: unable to access 'https://u:s3cret@github.com/acme/app.git/': Could not resolve host")
         with mock.patch("sys.stderr", new_callable=io.StringIO) as log:
-            outcome, _ = self.find({"scaffold/app": []}, failures={"git fetch": [leaky] * find_branch.ATTEMPTS})
+            outcome, _ = self.find({"scaffold/app": []}, failures={"git fetch": [leaky] * network_commands.ATTEMPTS})
         self.assertIn("git fetch failed", outcome["reason"])
         self.assertNotIn("s3cret", outcome["reason"])
         self.assertIn("retry 1/", log.getvalue())
@@ -1663,7 +1763,9 @@ class FindScaffoldBranchTests(unittest.TestCase):
     def test_failed_or_unreadable_queries_ask_without_retry(self):
         for failure in ((1, "HTTP 401: Bad credentials"), (127, "gh not found on PATH"), (1, "HTTP 429: Too Many Requests"),
                         (1, "API rate limit exceeded (HTTP 403)"), (1, "HTTP 502: Bad Gateway (secondary rate limit)"),
-                        (1, "Could not resolve to a Repository with the name 'acme/api-502'")):
+                        (1, "Could not resolve to a Repository with the name 'acme/api-502'"),
+                        (1, "TLS handshake failed: x509: certificate signed by unknown authority"),
+                        (1, "SSL certificate problem: unable to get local issuer certificate; connection closed")):
             outcome, calls = self.find({"scaffold/app": []}, failures={"gh pr list": [failure]})
             self.assertEqual(outcome["result"], "ask", failure)
             self.assertEqual(self.count(calls, ["gh", "pr", "list"]), 1, failure)
@@ -1677,31 +1779,38 @@ class FindScaffoldBranchTests(unittest.TestCase):
         self.assertEqual(self.count(calls, ["git", "fetch"]), 2)
         down, calls = self.find({"scaffold/app": [self.pr("OPEN")]}, failures={"gh pr list": [(1, "HTTP 503")] * 3})
         self.assertEqual(down["result"], "ask")
-        self.assertEqual(self.count(calls, ["gh", "pr", "list"]), find_branch.ATTEMPTS)
+        self.assertEqual(self.count(calls, ["gh", "pr", "list"]), network_commands.ATTEMPTS)
         for err in ("HTTP 500: Internal Server Error", "non-200 OK status code: 502 Bad Gateway",
-                    "dial tcp: lookup api.github.com: no such host"):
+                    "dial tcp: lookup api.github.com: no such host", "error connecting to api.github.com",
+                    "fatal: unable to access: Recv failure: Connection was reset",
+                    "unable to access 'https://github.com/acme/certificate-service.git/': Could not resolve host: github.com",
+                    "Failed to connect to github.com port 443", 'Post "https://api.github.com/graphql": EOF',
+                    "Connection to github.com closed by remote host.",
+                    "wsarecv: An existing connection was forcibly closed by the remote host.",
+                    "connectex: No connection could be made because the target machine actively refused it.",
+                    "connectex: the connected party did not properly respond after a period of time"):
             ok, calls = self.find({"scaffold/app": [self.pr("OPEN")]}, failures={"gh repo view": [(1, err)]})
             self.assertEqual((ok["result"], self.count(calls, ["gh", "repo", "view"])), ("live", 2), err)
 
     def test_run_turns_missing_tool_into_failure(self):
-        proc = find_branch.run(["scaffold-ai-no-such-tool"])
+        proc = network_commands.run(["scaffold-ai-no-such-tool"])
         self.assertEqual(proc.returncode, 127)
 
     def test_kill_tree_tolerates_a_vanished_group(self):
         for exc in (ProcessLookupError, PermissionError):
-            with mock.patch.object(find_branch.os, "name", "posix"), \
-                    mock.patch.object(find_branch.signal, "SIGKILL", 9, create=True), \
-                    mock.patch.object(find_branch.os, "killpg", side_effect=exc, create=True) as killpg:
-                find_branch.kill_tree(1234)
+            with mock.patch.object(network_commands.os, "name", "posix"), \
+                    mock.patch.object(network_commands.signal, "SIGKILL", 9, create=True), \
+                    mock.patch.object(network_commands.os, "killpg", side_effect=exc, create=True) as killpg:
+                network_commands.kill_tree(1234)
             killpg.assert_called_once_with(1234, 9)
 
     def test_run_interrupt_ends_the_child_and_propagates(self):
         child = mock.Mock(pid=4321)
         child.communicate.side_effect = KeyboardInterrupt
-        with mock.patch.object(find_branch.subprocess, "Popen", return_value=child), \
-                mock.patch.object(find_branch, "kill_tree") as kill:
+        with mock.patch.object(network_commands.subprocess, "Popen", return_value=child), \
+                mock.patch.object(network_commands, "kill_tree") as kill:
             with self.assertRaises(KeyboardInterrupt):
-                find_branch.run(["git", "fetch"])
+                network_commands.run(["git", "fetch"])
         kill.assert_called_once_with(4321)
 
     def test_run_timeout_ends_the_process_tree(self):
@@ -1710,8 +1819,8 @@ class FindScaffoldBranchTests(unittest.TestCase):
                   "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'], stdout=1, stderr=2); "
                   "time.sleep(60)")
         started = time.monotonic()
-        with mock.patch.object(find_branch, "TIMEOUT_SECONDS", 1):
-            proc = find_branch.run([sys.executable, "-c", script])
+        with mock.patch.object(network_commands, "TIMEOUT_SECONDS", 1):
+            proc = network_commands.run([sys.executable, "-c", script])
         self.assertEqual(proc.returncode, 124)
         # Below the 10 s drain bound: only a killed grandchild releases the pipes this fast.
         self.assertLess(time.monotonic() - started, 8)
