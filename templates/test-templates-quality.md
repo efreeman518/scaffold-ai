@@ -62,6 +62,8 @@ public class ApplicationDependencyTests : BaseTest
 
 Also use `ConstructorRules.MustNotInject`, `MethodCallRules.MustNotCall(assembly, typeFullName, methodName, exemptTypes)` (includes async state machines and closures), `SourceRules.NoBlockingWaits` and `SourceRules.OnePublicTypePerFile` over `SourceFiles.Enumerate(Path.Combine(RepositoryRoot.Find(), "src"))`, and `JsonContextRules.MustResolve`. Pair every allow-list with `SourceRules.StaleAllowListEntries` so an entry the detector no longer flags fails the build. A rule the package cannot express (for example "call `SaveChangesAsync` only with `OptimisticConcurrencyWinner.Throw`") reads IL with Mono.Cecil, recurses into nested compiler-generated types, and ships with an async positive control the rule must report. The Throw-policy rule scans every assembly that saves (Application services and CQRS handlers, Infrastructure repositories, scheduler and worker hosts), not only Application.
 
+`NoAmbientClockTests` ([../skills/domain-model.md](../skills/domain-model.md) section Clock) reads every file under `src/` line by line, drops text after `//`, and fails on `\b(DateTime|DateTimeOffset)\s*\.\s*(UtcNow|Now|Today)\b`; a control test asserts the pattern flags `DateTime.UtcNow` and `DateTime.Today` and ignores `clock.GetUtcNow()` and `DateTimeOffset now`.
+
 ### Code Map Guard
 
 File: `tests/Test.Architecture/CodeMapTests.cs`. Format, timing and CI wiring: [../support/context-tooling.md](../support/context-tooling.md). Use only MSTest and the standard library for this guard.
@@ -179,11 +181,11 @@ public sealed partial class CodeMapTests
 
 ### File: `tests/Test.Architecture/AggregateBoundaryTests.cs` (GR-15)
 
-Enforces the aggregate boundary: an **owned child** (1:N owned entity or M:N junction with no life outside its root - e.g. a comment or checklist item on a task, or the join entity) gets **no** standalone Create/Update/Delete CQRS command/handler, no transactional repository contract, and no write method on its read service. This is the automated gate behind [../skills/domain-model.md](../skills/domain-model.md) section Aggregate Roots vs Internal Children - it catches the anemic-child anti-pattern (a `Create{Child}Handler` that never loads its root) that prose alone does not.
+Enforces the aggregate boundary: an **owned child** (1:N owned entity or M:N junction with no life outside its root - e.g. a comment or checklist item on a task, or the join entity) gets **no** standalone Create/Update/Delete CQRS command/handler, no transactional repository contract, and no write method on its read service. It automates [../skills/domain-model.md](../skills/domain-model.md) section Aggregate Roots vs Internal Children (a `Create{Child}Handler` that never loads its root).
 
-Maintain the `OwnedChildEntities` list as the slice classification step ([GR-15](../GROUND-RULES.md)) decides each entity. Independent aggregate roots and polymorphic standalone entities (owned by no single root) are excluded - they keep the full write slice. The first test guards the list against renames so the rule cannot silently pass on a typo.
+Maintain `OwnedChildEntities` as the slice classification ([GR-15](../GROUND-RULES.md)) decides each entity; independent roots and polymorphic standalone entities keep the full write slice. The first test guards the list against renames.
 
-> **Reflection, not route inspection.** Minimal API route registrations (`MapPost("/{id}/{children}", ...)`) are not type metadata, so this gate asserts on the **type surface** that backs a write - the command/handler, the `I{Child}RepositoryTrxn` contract, and the service write methods. A child cannot be persisted standalone without one of those, so blocking them blocks the standalone write endpoint by construction. The legal nested-route writes on the root use `Add/Update/Remove{Root}{Child}` names that never collide with the forbidden `{Verb}{Child}Command/Handler` names.
+> **Type surface, not routes.** Minimal API routes are not type metadata, so the gate blocks what any standalone child write needs: the command/handler, the `I{Child}RepositoryTrxn` contract and the service write methods. Legal nested-route writes use `Add/Update/Remove{Root}{Child}` names, never the forbidden `{Verb}{Child}Command/Handler`.
 
 ```csharp
 namespace Test.Architecture;
@@ -470,9 +472,9 @@ Rules:
 
 - Use MSTest if the scaffold's test stack is MSTest. Do not introduce NUnit only for mobile smoke tests.
 - Test methods must not start Appium, start an Android Emulator, or build APKs. They only connect to the prepared device/server.
-- Default `dotnet test tests/Test.Mobile/Test.Mobile.csproj --filter TestCategory=MobileUI` with `{APP}_MOBILE_TESTS_ENABLED` unset/false must return `Assert.Inconclusive` without touching Appium or emulator.
+- Default `dotnet test --project tests/Test.Mobile/Test.Mobile.csproj --filter TestCategory=MobileUI` with `{APP}_MOBILE_TESTS_ENABLED` unset/false must return `Assert.Inconclusive` without touching Appium or emulator.
 - `run-mobile-tests.ps1` owns Android restore/build, emulator readiness, Appium readiness, `{APP}_MOBILE_TESTS_ENABLED=true`, `dotnet test`, and TRX output. Explicit runner lanes fail fast red if APK, emulator/device, Appium, or UiAutomator2 is missing/broken.
-- When explicitly selected with `--settings tests/{App}.runsettings` or in Visual Studio, assembly initialization outside test methods may build the default APK and own an unavailable loopback Appium process. It must not start or choose an emulator/device, use an explicit remote server, or affect ordinary CLI acceptance.
+- Once explicitly enabled (IDE activation: [../skills/testing.md](../skills/testing.md) section Mobile Tier Opt-In), assembly initialization may build the default APK and own an unavailable loopback Appium process. It must not start or choose an emulator/device or use an explicit remote server.
 - Android local runs require Appium CLI/server and the UiAutomator2 driver.
 - The runner builds the Android package from a full Uno restore graph:
 
@@ -625,7 +627,7 @@ dotnet tool restore
 
 ### File: `tests/Test.Mutation/stryker-config.json`
 
-Replace `{TargetFramework}` with the concrete TFM generated for the solution.
+Replace `$(LatestStableTfm)` with the concrete TFM generated for the solution.
 
 ```json
 {
@@ -633,7 +635,7 @@ Replace `{TargetFramework}` with the concrete TFM generated for the solution.
     "solution": "../../{SolutionName}.slnx",
     "project": "{Project}.Domain.Model.csproj",
     "configuration": "Debug",
-    "target-framework": "{TargetFramework}",
+    "target-framework": "$(LatestStableTfm)",
     "mutation-level": "Standard",
     "test-case-filter": "TestCategory=Mutation",
     "reporters": [
@@ -669,7 +671,7 @@ namespace Test.Mutation.Domain;
 /// Run the suite from repo root:
 /// <code>
 /// dotnet tool restore
-/// dotnet test tests/Test.Mutation/Test.Mutation.csproj
+/// dotnet test --project tests/Test.Mutation/Test.Mutation.csproj
 /// </code>
 /// Then run Stryker from tests/Test.Mutation:
 /// <code>
@@ -688,8 +690,7 @@ public class {Entity}MutationSamples
 
         var result = {Entity}.Create(TestConstants.DefaultTenantId, name);
 
-        Assert.IsTrue(result.IsSuccess);
-        Assert.AreEqual(name, result.Value!.Name);
+        Assert.AreEqual(name, result.GetValueOrThrow().Name);
     }
 
     [TestMethod]
@@ -699,9 +700,8 @@ public class {Entity}MutationSamples
 
         var result = {Entity}.Create(TestConstants.DefaultTenantId, name);
 
-        Assert.IsTrue(result.IsFailure);
         StringAssert.Contains(
-            string.Join(";", result.Errors),
+            Assert.IsInstanceOfType<ValidationError>(result.Value).Message,
             $"Name must be at least {DomainConstants.RULE_DEFAULT_NAME_LENGTH_MIN} characters.");
     }
 }
@@ -710,7 +710,7 @@ public class {Entity}MutationSamples
 Run commands:
 
 ```powershell
-dotnet test tests/Test.Mutation/Test.Mutation.csproj
+dotnet test --project tests/Test.Mutation/Test.Mutation.csproj
 ```
 
 From `tests/Test.Mutation`:
@@ -731,9 +731,9 @@ The Integration (`Test.Integration` component), Aspire (`Test.Aspire` mesh), and
 - [test-templates-aspire.md](test-templates-aspire.md) - mesh: `AspireTestHost` (lazy) + `AspireMeshLifecycle`, `OutboxMeshTests`, Azure-arm audit pipelines.
 - [test-templates-e2e.md](test-templates-e2e.md) - `DbApiFactory`, `{Entity}WorkflowTests` (full CRUD + paged search + child-aggregate workflows against the lane's database).
 
-Phase 5d treats these tiers as **regression scope**, not generation scope: run them as part of the final quality gate (`dotnet test --filter "TestCategory=Integration|TestCategory=E2E" -m:1`) but do not re-generate fixtures here. If a sub-phase skipped its tier earlier (e.g., `api-only` scaffold), load the matching template on-demand and back-fill.
+Phase 5d treats these tiers as **regression scope**, not generation scope: run them as part of the final quality gate (`dotnet test --no-build --filter "TestCategory=Integration|TestCategory=E2E" --max-parallel-test-modules 1`) but do not re-generate fixtures here. If a sub-phase skipped its tier earlier (e.g., `api-only` scaffold), load the matching template on-demand and back-fill.
 
-> **Docker requirement:** Integration / E2E tiers need Docker Desktop running (Testcontainers + Azurite). In CI, run them with `--filter "TestCategory=Integration|TestCategory=E2E"` separately from unit/endpoint tests so a missing daemon fails fast instead of cascading.
+> **Docker requirement:** Integration / E2E tiers need a container runtime (Testcontainers + Azurite). CI runs them apart from unit/endpoint tests so a missing daemon fails fast instead of cascading.
 
 ---
 
@@ -742,7 +742,8 @@ Phase 5d treats these tiers as **regression scope**, not generation scope: run t
 After writing quality gate tests, run the full suite to verify no regressions from 5a/5b/5c/5d:
 
 ```powershell
-dotnet test -m:1
+dotnet build -m:1
+dotnet test --no-build --max-parallel-test-modules 1
 ```
 
 Profile gate: every generated tier (by the profile or an explicit flag) passes, per [testing.md](../skills/testing.md#profiles).

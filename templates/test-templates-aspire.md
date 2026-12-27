@@ -335,6 +335,7 @@ using System.Net.Http.Json;
 using Aspire.Hosting.Testing;
 using EF.Common.Contracts;
 using Microsoft.EntityFrameworkCore;
+using System.Diagnostics;
 using {Project}.Application.Models;
 using {Project}.Infrastructure.Data;
 using Test.Support.Hosting;
@@ -345,8 +346,8 @@ namespace Test.Aspire;
 /// The durable-messaging mesh: an HTTP create stages an outbox row, the dispatcher publishes it, and every
 /// consumer bound to the event records its inbox row once. Mesh tier (Aspire.Hosting.Testing) - API,
 /// dispatcher/consumer host, broker, and database in one graph; the inbox rows are the downstream effect.
-/// Manual run (Docker must be running):
-///   dotnet test tests/Test.Aspire/Test.Aspire.csproj --filter TestCategory=Aspire -m:1
+/// Manual run (Docker running):
+///   dotnet test --project tests/Test.Aspire/Test.Aspire.csproj --filter TestCategory=Aspire
 /// Set {APP}_RUN_ASPIRE_TESTS=false to skip the mesh tier (e.g. in fast CI lanes).
 /// </summary>
 [TestClass]
@@ -385,8 +386,8 @@ public class OutboxMeshTests
 
         string[] expected = [/* the name of every consumer bound to {Entity}CreatedEvent */];
         List<string> consumers = [];
-        var deadline = DateTimeOffset.UtcNow + MeshBudget;
-        while (consumers.Count < expected.Length && DateTimeOffset.UtcNow < deadline)
+        var elapsed = Stopwatch.StartNew();
+        while (consumers.Count < expected.Length && elapsed.Elapsed < MeshBudget)
         {
             await using var db = CreateContext();
             var rows = await db.ConsumerInbox.AsNoTracking().Select(i => new { i.MessageId, i.Consumer }).ToListAsync(ct);
@@ -421,7 +422,7 @@ RabbitMQ replay and malformed-body handling are proven in the component tier (`R
 
 ## Other mesh tests (generate when the host is enabled)
 
-- **`FunctionAuditPipelineTests`** (`Azure` arm, `includeFunctions`): the `ApiAuditPipelineTests` shape against the `{app}functions` resource. An explicit `{APP}_RUN_FUNCTIONS_TESTS=false` opts out before graph construction; when `AspireTestHost.EnsureFuncToolAvailable()` finds no `func`, the class is `Inconclusive` with the Core Tools install command, and a Functions host that fails to start is red ([../skills/testing.md](../skills/testing.md#never-silently-pass-applies-to-every-tier) prerequisite rule). Functions has the longest cold-start; its coarse MSTest `[Timeout]` must exceed the configurable global startup budget plus assertion time (for a 900 s startup default, use at least 1200 s).
+- **`FunctionAuditPipelineTests`** (`Azure` arm, `includeFunctions`): the `{app}functions` resource against real storage. When the Functions host has no authentication, an HTTP trigger has no tenant, so assert that an anonymous create is refused and writes no audit row; use the `ApiAuditPipelineTests` shape only for a trigger that authenticates its caller. Never add a fallback tenant to make a create succeed. An explicit `{APP}_RUN_FUNCTIONS_TESTS=false` opts out before graph construction; when `AspireTestHost.EnsureFuncToolAvailable()` finds no `func`, the class is `Inconclusive` with the Core Tools install command, and a Functions host that fails to start is red ([../skills/testing.md](../skills/testing.md#never-silently-pass-applies-to-every-tier) prerequisite rule). Functions has the longest cold-start; its coarse MSTest `[Timeout]` must exceed the configurable global startup budget plus assertion time (for a 900 s startup default, use at least 1200 s).
 - **Blazor-mesh smoke** (`includeBlazorUI`): `tests/Test.Aspire/BlazorMeshSmokeTests`. Opt the Blazor resource into the graph via `{APP}_INCLUDE_BLAZOR=true` and hit one page that round-trips through the API (Gateway routing + Refit + tenant header). Calls `AspireTestHost.EnsureStartedAsync` from `[ClassInitialize]`.
 
 ---

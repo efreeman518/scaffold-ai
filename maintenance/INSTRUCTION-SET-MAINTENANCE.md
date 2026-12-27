@@ -114,12 +114,21 @@ CANARIES = {
     "A `BackgroundService` failure stops the host.": "skills/background-services.md",  # a worker that must survive handles the failure inside ExecuteAsync
     "a live claim held by another delivery means retry later": "skills/messaging.md",  # EF.Data.Outbox two-state inbox claim (in-progress lease -> completed with the effect)
     "Compose interpolates only from `.env`": "support/compose-deployment.md",  # DockerCompose deployment owner (.env.base + images.env -> generated .env); iac/cicd/schema point here
-    "Generate no rule-object layer": "skills/domain-model.md",  # rules live on the aggregate (Valid/Transition, DomainResult.Combine); entity/structure-validator templates point here
+    "is the union content (`object`), never the success value": "support/ef-packages-reference.md",  # Result surface; others link
+    "Only `ValidationError` (invalid input) is 400": "support/ef-packages-reference.md",  # Error categories, infra-failure rule
+    "Shared-framework packages get no reference (NU1510)": "skills/package-dependencies.md",
+    "`--filter` keeps MSTest syntax": "skills/testing.md",  # MTP invocation
+    "OpenApiSpecVersion.OpenApi3_1": "skills/api.md",
+    "Generate no rule-object layer": "skills/domain-model.md",  # rules live on the aggregate (Valid/Transition, Result.Combine); entity/structure-validator templates point here
     "Never generate a parallel `docs/tech-design.md`": "templates/tech-design-template.md",  # docs/tech-design.html is the only design doc; diagrams doc carries source-plus-SVG rules only
     "start only that lane's stores, and CI runs the assembly once per declared lane": "skills/testing.md",  # test lane switch; the integration, aspire and e2e templates point to section Lane switch
     "a prerequisite that is present but fails to start": "skills/testing.md",  # prerequisite rule: missing -> Inconclusive with enabling command, present-but-failing -> red; others point
     "cb.Properties<decimal>().HavePrecision(18, 4)": "templates/ef-configuration-template.md",  # provider-neutral scalar conventions (decimal, UTC temporals); data-layer-wiring/data-persistence/SKILL point to section Model Conventions
     "diagram-{NN}.{mmd,svg}": "support/tech-design-diagrams.md",  # diagram source+SVG naming under docs/diagrams/; the template's file table points here
+    "switches over the closed type with no discard arm": "skills/messaging.md",  # closed domain-event hierarchy, exhaustive VersionOf, golden wire-format test; entity-template points here
+    "`src/` never reads `DateTime`/`DateTimeOffset`": "skills/domain-model.md",  # clock rule (now parameter, DB.Clock, injected TimeProvider); testing/quality templates point to section Clock
+    "public static bool MapsToFailureResult(Exception ex)": "skills/data-persistence.md",  # SaveFailure shape lives beside ConcurrencyRetry; service/CQRS templates point here
+    "`ComplexProperty(...).ToJson()` breaks InMemory query compilation": "templates/ef-configuration-template.md",  # JSON value-object baseline; data-persistence-advanced points here
 }
 roots = ["skills", "patterns", "ai", "support", "schemas", "profiles", "templates"]
 files = [p for r in roots for p in pathlib.Path(r).rglob("*.md")]

@@ -74,7 +74,7 @@ Run this check before writing Phase 4 tasks. Fix source artifacts first, not gen
 - [ ] Fast headless UI model/presentation tests (if UI model/presentation coverage exists) - `Test.UI`, categories `UI` / `Presentation`
 - [ ] Notifications (if enabled)
 - [ ] Write per-host smoke tests
-- [ ] **Checkpoint:** `dotnet build`, each enabled host responds, `dotnet test -m:1` passes; per-host gate status recorded in `HANDOFF.md`
+- [ ] **Checkpoint:** `dotnet build`, each enabled host responds, `dotnet test --max-parallel-test-modules 1` passes; per-host gate status recorded in `HANDOFF.md`
 
 ### Phase 5d - Quality + Delivery
 - [ ] Service-level Integration tests against real external services (Testcontainers database, broker, cache) - `Test.Integration`, `TestCategory=Integration` (the rest of the component tier; balanced + comprehensive profiles)
@@ -88,7 +88,7 @@ Run this check before writing Phase 4 tasks. Fix source artifacts first, not gen
 - [ ] CI/CD pipeline
 - [ ] Dockerfile
 - [ ] Vulnerability audit (`dotnet list package --vulnerable --include-transitive`)
-- [ ] Full regression: `dotnet test -m:1` (all categories; serialize resource-heavy projects)
+- [ ] Full regression: `dotnet test --max-parallel-test-modules 1`
 - [ ] **Checkpoint:** full test suite passes; the 5d IaC commands succeed for each declared target (if IaC enabled)
 
 ### Phase 5e - Integration (Auth + AI)
@@ -162,7 +162,7 @@ Populated during Phase 3 by analyzing `.scaffold/resource-implementation.yaml` t
 | Tool | Needed for | Phase | Install | Verified |
 |---|---|---|---|---|
 | `dotnet-ef` | EF migrations | 5a | Prefer repo-local: `dotnet new tool-manifest` then `dotnet tool install dotnet-ef`; user-global `dotnet tool install -g dotnet-ef` is acceptable | [ ] |
-| _e.g., `func`_ | _Azure Functions host_ | _5c_ | _`npm i -g azure-functions-core-tools@4`_ | _[ ]_ |
+| _e.g., `func`_ | _Azure Functions host_ | _5c_ | _`winget install --id Microsoft.Azure.FunctionsCoreTools --exact`_ | _[ ]_ |
 | _e.g., `azd`_ | _IaC deployment/dry-run packaging_ | _5d_ | _`winget install Microsoft.Azd`_ | _[ ]_ |
 | _e.g., `uno-check`_ | _Uno workload validation_ | _5c_ | _`dotnet tool install -g uno.check`_ | _[ ]_ |
 | _e.g., `wasm-tools` workload_ | _Uno browserwasm build_ | _5c_ | _`dotnet workload install wasm-tools`_ | _[ ]_ |

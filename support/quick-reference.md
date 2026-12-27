@@ -31,9 +31,9 @@ High-signal lookup for structure, dependencies, DI patterns, and common routes/c
 | Package | Primary Purpose |
 |---|---|
 | `EF.Domain` | entity bases, domain exceptions, `DomainEventContainer` |
-| `EF.Domain.Contracts` | typed IDs, tenant contracts, `DomainResult` / `DomainError`, `MaskAttribute`, domain-event contracts |
+| `EF.Domain.Contracts` | typed IDs, tenant contracts, `Result<T>` / `Error`, `MaskAttribute`, domain-event contracts |
 | `EF.Data` | EF repo/config base abstractions, tenant filter, `TenantEntityTypeConfiguration` |
-| `EF.Common` | `ResultExtensions`, helpers, predicates, app-facing exceptions |
+| `EF.Common` | Helpers, predicates, app-facing exceptions |
 | `EF.Common.Contracts` | `Result`, request context, paging/search contracts, DTO base contract |
 | `EF.BackgroundServices` | internal message bus, handlers, background queue |
 | `EF.Host` | `AddEfAzureAppConfiguration`, `AzureCredentialFactory`, `IStartupTask`, host lifecycle |
@@ -45,13 +45,12 @@ High-signal lookup for structure, dependencies, DI patterns, and common routes/c
 
 | Event Type | Layer | Transport | Naming/Contract |
 |---|---|---|---|
-| Domain event | `Domain.*` | In-process only | Raised from aggregate invariants |
-| Integration event | `Application.Contracts.Events` | Cross-process bus (RabbitMQ/Service Bus) | Staged by the EF.Data.Outbox outbox, sent by `IOutboxTransport` |
+| Domain event (payload) | `Domain.Shared/Events`, closed `{Project}DomainEvent` | Raised by aggregates; cross-process inside the envelope | Mapped by `IOutboxEventMapper`, sent by `IOutboxTransport` |
+| In-process message | `Application.Contracts/Events` | `IInternalMessageBus` only | Handled by `IMessageHandler<T>` |
 
 Rules:
-- If a message crosses process boundaries, define it in `Application.Contracts.Events`.
-- Do not keep bus payload records under `Domain.*.Events`.
-- Keep event serializer payloads transport-stable (avoid domain-only navigation/value object coupling).
+- Payload records hold only fields safe to publish; keep them transport-stable (no navigation or value-object coupling).
+- Envelope rules: [../skills/messaging.md](../skills/messaging.md) section Event Boundary Rule.
 
 ---
 
@@ -61,7 +60,7 @@ Rules:
 |---|---|
 | `EntityBase` | common Id + `Version` concurrency base entity |
 | `ITenantEntity<TTenantId>` | tenant ownership contract |
-| `DomainResult<T>` | domain-level success/failure monad |
+| `Result<T>` | union of `T` and a categorized `Error` |
 | `TenantEntityTypeConfiguration<TEntity, TId, TTenantId>` | EF.Data base configuration: tenant-first key, `Id`, `TenantId` |
 | `RepositoryBase<TContext, TAuditId, TTenantId>` | common repository operations |
 | `IRequestContext<TAuditId, TTenantId>` | scoped audit/tenant/role context |

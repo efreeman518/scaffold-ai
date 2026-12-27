@@ -87,10 +87,10 @@ public sealed class TaskItemService(
     IRepository<TaskItem> repo,
     IWorkflowTrigger workflows) : ITaskItemService
 {
-    public async Task<DomainResult<TaskItem>> ApproveAsync(Guid id, CancellationToken ct)
+    public async Task<Result<TaskItem>> ApproveAsync(Guid id, CancellationToken ct)
     {
         var item = await repo.GetByIdAsync(id, ct);
-        if (item is null) return DomainResult.NotFound<TaskItem>(id);
+        if (item is null) return new NotFoundError($"Task {id} not found.");
 
         item.MarkApproved();
         await repo.SaveAsync(item, ct);
@@ -101,7 +101,7 @@ public sealed class TaskItemService(
             input: new { item.Id, item.TenantId },
             ct: ct);
 
-        return DomainResult.Success(item);
+        return item;
     }
 }
 ```

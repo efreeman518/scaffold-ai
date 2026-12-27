@@ -205,7 +205,7 @@ Run from the solution root:
 ```powershell
 dotnet build
 dotnet test --filter "TestCategory=Unit|TestCategory=Endpoint"
-dotnet test tests/Test.Architecture --filter "TestCategory=Architecture"
+dotnet test --project tests/Test.Architecture --filter "TestCategory=Architecture"
 dotnet test tests/Test.Integration --filter "TestCategory=Integration"   # repository search and paging on the real database; Inconclusive without a container runtime
 dotnet run --project src\Host\Aspire\AppHost
 # Discover the API URL in the Aspire dashboard, then use it from another shell:
