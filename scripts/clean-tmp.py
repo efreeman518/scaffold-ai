@@ -7,14 +7,17 @@ Applies the rules in support/multi-agent.md section Agent Scratch:
 - `.tmp/worktrees/*`: a registered worktree is removed only when the session names it
   with --worktree (a session owns only the worktrees it created), it has no uncommitted
   or untracked changes, AND its work is merged - HEAD is an ancestor of the base branch,
-  or `gh` reports a merged PR whose head commit is HEAD (squash merges). Never forces.
+  or `gh` reports a PR merged into that base whose head commit is HEAD (squash merges). Never forces.
   Merged worktrees nobody named, locked worktrees and unregistered directories are
   reported, not touched: a fresh worktree another session just created is also an
-  ancestor of the base.
-- `git worktree prune` for registrations whose directory is already gone.
-- `.tmp/sessions/*`: removed when nothing inside changed for --session-days days, and only
+  ancestor of the base. A worktree whose directory is gone needs the same merge check
+  before its registration goes, which can be all that keeps a detached commit; a run without
+  --worktree removes such registrations too. Registrations outside `.tmp/worktrees/` are not touched.
+- With --worktree, only the named worktrees are handled: nothing below runs, no other worktree is
+  looked up, and one that has to stay makes `--apply` exit 1. A name that is not registered always exits 1.
+- `.tmp/sessions/*` (a run without --worktree): removed when nothing inside changed for --session-days days, and only
   once no worktree remains under `.tmp/worktrees/` (open work may still need its logs).
-- `.tmp/golden-path-runs/*` (maintainer repo): keep the newest --keep-runs reports and
+- `.tmp/golden-path-runs/*` (maintainer repo, a run without --worktree): keep the newest --keep-runs reports and
   delete each pruned run's recorded `workboard-gp-*` workspace with it, only when that
   workspace sits inside the system temp folder or `.tmp/` and no kept run references it.
 
@@ -22,7 +25,7 @@ Dry run by default; pass --apply to act. Run it after the merge is verified, not
 workers are still running.
 
 Usage:
-    python scripts/clean-tmp.py
+    python scripts/clean-tmp.py [--apply]
     python scripts/clean-tmp.py --apply --worktree .tmp/worktrees/<slug>-<suffix>
     python scripts/clean-tmp.py --apply --base origin/main --worktree <path> --worktree <path>
 """
@@ -40,6 +43,9 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+
+sys.dont_write_bytecode = True  # No __pycache__ inside an installed payload.
+from network_commands import redact, run, run_with_retry  # noqa: E402
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -103,17 +109,43 @@ def is_under(path: Path, parent: Path) -> bool:
     return True
 
 
+def base_pull_target(root: Path, ref: str) -> tuple[str, str | None] | None:
+    """The branch a ref names, as GitHub knows it, and the URL of its remote; None when that is unknown.
+
+    A local branch stands for its own remote copy, else for its upstream. With at most one remote there is no URL: gh finds that repository
+    itself, also through an SSH host alias, which it cannot do for a URL it is given.
+    """
+    full = git(root, "rev-parse", "--symbolic-full-name", ref).stdout.strip()
+    match = re.match(r"refs/(?:heads|remotes/([^/]+))/(.+)$", full)
+    if not match:
+        return None
+    remote, branch = match.groups()
+    if not remote:
+        # "." is a local upstream; an upstream of another name can be just the branch this one was cut from.
+        remote = git(root, "config", f"branch.{branch}.remote").stdout.strip().removeprefix(".")
+        own_copy = f"refs/remotes/{remote}/{branch}"
+        if remote and git(root, "rev-parse", "--verify", "--quiet", own_copy).returncode != 0:
+            branch = git(root, "config", f"branch.{branch}.merge").stdout.strip().removeprefix("refs/heads/") or branch
+    remotes = git(root, "remote").stdout.split()
+    if remote and remote not in remotes:
+        return None
+    if len(remotes) < 2:
+        return branch, None
+    return (branch, redact(git(root, "remote", "get-url", remote).stdout.strip())) if remote else None
+
+
 def merged_reason(root: Path, head: str, branch: str | None, base: str, use_gh: bool) -> str | None:
     if git(root, "merge-base", "--is-ancestor", head, base).returncode == 0:
         return f"ancestor of {base}"
-    if not (use_gh and branch and shutil.which("gh")):
+    target = base_pull_target(root, base)
+    if not (use_gh and branch and target and shutil.which("gh")):
         return None
-    proc = subprocess.run(
-        ["gh", "pr", "list", "--head", branch, "--state", "merged", "--json", "headRefOid", "--limit", "20"],
-        cwd=str(root), capture_output=True, text=True, encoding="utf-8", errors="replace",
-    )
+    base_branch, url = target
+    proc = run_with_retry(lambda cmd: run(cmd, cwd=str(root)), [
+        "gh", "pr", "list", "--head", branch, "--base", base_branch, "--state", "merged",
+        "--json", "headRefOid", "--limit", "20", *(["--repo", url] if url else [])])
     if proc.returncode != 0:
-        print(f"  [warn] gh pr list failed for {branch}; treating as unmerged: {proc.stderr.strip()}")
+        print(f"  [warn] gh pr list failed for {branch}; treating as unmerged: {redact(proc.stderr.strip())}")
         return None
     if any(pr.get("headRefOid") == head for pr in json.loads(proc.stdout or "[]")):
         return "merged PR head (squash/rebase merge)"
@@ -124,44 +156,62 @@ def path_key(path: Path) -> str:
     return os.path.normcase(str(path.resolve()))
 
 
-def clean_worktrees(root: Path, base: str, apply: bool, use_gh: bool, owned: list[Path]) -> tuple[int, int]:
-    """Returns (failures, worktrees still present under .tmp/worktrees)."""
+def named_worktrees(root: Path, named: list[Path], known: set[str]) -> tuple[set[str], list[Path]]:
+    """Match each --worktree, relative to the main checkout or else the current directory; returns (matched, unknown)."""
+    matched: set[str] = set()
+    unknown: list[Path] = []
+    for path in named:
+        key = next((k for k in (path_key(root / path), path_key(path)) if k in known), None)
+        if key:
+            matched.add(key)
+        else:
+            unknown.append(path)
+    return matched, unknown
+
+
+def clean_worktrees(root: Path, base: str, apply: bool, use_gh: bool, named: list[Path]) -> tuple[int, int]:
+    """Returns (failures, worktrees still present under .tmp/worktrees; only a run that names none counts them)."""
     scratch = root / ".tmp" / "worktrees"
     failures = 0
     remaining = 0
-    registered: set[str] = set()
     entries = [e for e in list_worktrees(root) if is_under(Path(e["worktree"]), scratch)]
-    known = {path_key(Path(e["worktree"])) for e in entries}
-    owned_keys = {path_key(p) for p in owned}
-    unknown = sorted(owned_keys - known)
-    if unknown:
-        # A mistyped path would otherwise remove nothing and still report success.
-        raise SystemExit(f"[fail] --worktree is not a registered worktree under {scratch}: {', '.join(unknown)}")
+    registered = {path_key(Path(e["worktree"])) for e in entries}
+    owned, unknown = named_worktrees(root, named, registered)
+    for path in unknown:
+        print(f"  [fail]  {path} is not a registered worktree under {scratch}")
+        failures += 1
     for entry in entries:
         path = Path(entry["worktree"])
-        registered.add(path_key(path))
+        if named and path_key(path) not in owned:
+            continue  # Another session's: not looked up, not touched.
         rel = path.resolve().relative_to(root).as_posix()
-        if "prunable" in entry:
-            print(f"  [prune] {rel} (directory missing)")
-            continue
-        remaining += 1
+        missing = "prunable" in entry and not path.exists()
+        kept = reason = None
         if "locked" in entry:
-            print(f"  [keep]  {rel} (locked)")
-            continue
-        status = git(path, "status", "--porcelain")
-        if status.returncode != 0:
-            print(f"  [keep]  {rel} (git status failed: {status.stderr.strip()})")
-            continue
-        if status.stdout.strip():
-            print(f"  [keep]  {rel} (uncommitted or untracked changes)")
-            continue
-        branch = entry.get("branch", "").removeprefix("refs/heads/") or None
-        reason = merged_reason(root, entry["HEAD"], branch, base, use_gh)
-        if not reason:
-            print(f"  [keep]  {rel} (not merged into {base})")
-            continue
-        if path_key(path) not in owned_keys:
-            print(f"  [keep]  {rel} ({reason}, but not named with --worktree; its session cleans it up)")
+            kept = "locked"
+        elif "prunable" in entry and not missing:
+            kept = "its .git file is missing; inspect it by hand"
+        else:
+            status = None if missing else git(path, "status", "--porcelain")
+            if status and status.returncode != 0:
+                kept = f"git status failed: {status.stderr.strip()}"
+            elif status and status.stdout.strip():
+                kept = "uncommitted or untracked changes"
+            else:
+                branch = entry.get("branch", "").removeprefix("refs/heads/") or None
+                reason = merged_reason(root, entry["HEAD"], branch, base, use_gh)
+                if not reason:
+                    kept = f"not merged into {base}"
+                elif not named and not missing:
+                    kept = f"{reason}, but not named with --worktree; its session cleans it up"
+        if missing and not kept:
+            reason = f"directory missing, {reason}"
+        else:
+            remaining += 1
+        if kept:
+            print(f"  [keep]  {rel} ({kept})")
+            if named and apply:
+                failures += 1
             continue
         if not apply:
             print(f"  [would remove] {rel} ({reason})")
@@ -171,18 +221,14 @@ def clean_worktrees(root: Path, base: str, apply: bool, use_gh: bool, owned: lis
             print(f"  [fail]  {rel}: {removed.stderr.strip()}")
             failures += 1
         else:
-            remaining -= 1
             print(f"  [removed] {rel} ({reason})")
+    if named:
+        return failures, remaining
     if scratch.is_dir():
         for child in sorted(scratch.iterdir()):
             if child.is_dir() and path_key(child) not in registered:
                 remaining += 1
                 print(f"  [keep]  {child.relative_to(root).as_posix()} (not a registered worktree; inspect and delete by hand)")
-    if apply:
-        pruned = git(root, "worktree", "prune")
-        if pruned.returncode != 0:
-            print(f"  [fail]  git worktree prune: {pruned.stderr.strip()}")
-            failures += 1
     return failures, remaining
 
 
@@ -292,7 +338,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--keep-runs", type=non_negative, default=5)
     p.add_argument(
         "--worktree", type=Path, action="append", default=[],
-        help="a worktree under .tmp/worktrees this session created; repeatable. Only named worktrees are removed",
+        help="a worktree under .tmp/worktrees this session created; repeatable. Handles only these, and no session or golden-path cleanup",
     )
     args = p.parse_args(argv)
 
@@ -300,14 +346,17 @@ def main(argv: list[str] | None = None) -> int:
     base = resolve_base(root, args.base)
     mode = "apply" if args.apply else "dry run"
     print(f"== clean-tmp ({mode}) root={root} base={base} ==")
+    if not args.no_gh and not base_pull_target(root, base):
+        print(f"[warn] {base} names no branch of a known remote, so squash-merged work cannot be recognized; pass --base <remote>/<branch>")
     print("worktrees:")
-    failures, open_worktrees = clean_worktrees(root, base, args.apply, use_gh=not args.no_gh, owned=args.worktree)
-    print("sessions:")
-    failures += clean_sessions(root, args.session_days, args.apply, open_worktrees)
-    print("golden-path runs:")
-    failures += clean_golden_path_runs(root, args.keep_runs, args.apply)
+    failures, open_worktrees = clean_worktrees(root, base, args.apply, use_gh=not args.no_gh, named=args.worktree)
+    if not args.worktree:
+        print("sessions:")
+        failures += clean_sessions(root, args.session_days, args.apply, open_worktrees)
+        print("golden-path runs:")
+        failures += clean_golden_path_runs(root, args.keep_runs, args.apply)
     if failures:
-        print(f"[fail] {failures} item(s) could not be removed")
+        print(f"[fail] {failures} item(s) not removed")
         return 1
     print("[ok] done" if args.apply else "[ok] dry run complete; re-run with --apply to act")
     return 0

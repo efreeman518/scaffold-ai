@@ -42,7 +42,7 @@ This sizing does **not** change phase semantics, gates, or conflict-resolution o
 
 - **Authority map (GR-12):** `START-AI.md` owns session boot, phase routing, and load rules. `support/execution-gates.md` owns validation gates and commands. This file (`ai/SKILL.md`) owns Phase 5 load sets, non-negotiables, and concern routing. Individual skills own implementation detail; templates own generated file shape.
 - **Phase-1 artifacts are binding (GR-01).** Keep them current per [../START-AI.md](../START-AI.md) section Phase-1 Artifact Lifecycle Rule.
-- **Conflict resolution order:** For routing/loading/session-boundary conflicts, follow `START-AI.md`. For validation command/gate conflicts, follow `support/execution-gates.md`. For implementation conflicts, use this file (`ai/SKILL.md`) > individual skill files > templates.
+- **Conflict resolution order:** For routing/loading/session-boundary conflicts, follow `START-AI.md`. For validation command/gate conflicts, follow `support/execution-gates.md`. For implementation conflicts, use this file (`ai/SKILL.md`) > individual skill files > templates; none of them lowers the bar the `engineering-criteria` set.
 - **Composition patterns** (cross-project wiring) live in `patterns/`. Load only when the current sub-phase needs cross-project orchestration:
   - [../patterns/data-layer-wiring.md](../patterns/data-layer-wiring.md) - DB context pooling, OnModelCreating order, startup tasks, seed data, scaffold migration strategy. Phase 5a, 5b.
   - [../patterns/api-host-wiring.md](../patterns/api-host-wiring.md) - API startup sequence, request context resolution, conditional auth. Phase 5b.
