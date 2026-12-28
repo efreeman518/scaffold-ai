@@ -193,7 +193,7 @@ For provider callbacks, require all of:
 
 | Trigger | Binding Pattern | Notes |
 |---|---|---|
-| HTTP | `[HttpTrigger(AuthorizationLevel.Function, ...)]` | Business endpoints |
+| HTTP | `[HttpTrigger(AuthorizationLevel.Function, ...)]` | Business endpoints; a function key identifies no user or tenant, so tenant data also needs caller authentication |
 | Timer | `[TimerTrigger("%TimerCron%") ]` | add retry policy |
 | Blob | `[BlobTrigger("%BlobContainer%/{file}")]` | storage connection required |
 | Storage Queue | `[QueueTrigger("%QueueName%") ]` | poison handling required |
