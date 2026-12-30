@@ -201,14 +201,17 @@ Add when the app exposes or consumes gRPC services.
 | `GrpcStatusCodes.For(ExceptionCategory)` | EF.Grpc | Category to `StatusCode` table |
 | `AddEFGrpcClient<TClient>(settings, bearerTokenProvider, serverCertificateValidation)`, `GrpcClientSettings` | EF.Grpc | Client registration over `SocketsHttpHandler` (multiple HTTP/2 connections), per-call bearer token, optional mTLS (base64 PKCS#12) |
 
-### AI (EF.AI)
+### AI (EF.AI, EF.AI.Azure, EF.AI.Bedrock, EF.AI.Google)
 
 Provider-agnostic chat and embeddings over Microsoft.Extensions.AI. Provider selection policy: [../skills/ai-integration.md](../skills/ai-integration.md).
 
 | Type | Package | Used For |
 |---|---|---|
-| `AddEFChatClient()`, `AddEFChatClients()`, `AddEFChatClientFromAspire()`, `EFChatClientSettings`, `EFChatClientProvider` | EF.AI (`EF.AI.Chat`) | `IChatClient` registration; providers `Disabled`, `OpenAICompatible`, `GitHubModels`, `OpenAI`, `Foundry`, `AzureAIInference`, `OpenRouter`, `Ollama`, `VLlm` |
-| `AddEFEmbeddingGenerator()`, `EFEmbeddingGeneratorSettings`, `EFEmbeddingGeneratorProvider` | EF.AI (`EF.AI.Embeddings`) | `IEmbeddingGenerator` registration |
+| `AddEFChatClient()`, `AddEFChatClients()`, `EFChatClientSettings`, `EFAIProviders` | EF.AI (`EF.AI.Chat`, `EF.AI.Providers`) | `IChatClient` registration; providers `Disabled`, `OpenAICompatible`, `GitHubModels`, `OpenAI`, `OpenRouter`, `Ollama`, `VLlm`. A vendor that speaks the OpenAI protocol is an `OpenAICompatible` connection, any number side by side |
+| `AddEFAzureProviders()`, `AddEFChatClientFromAspire()`, `EFAzureProviders` | EF.AI.Azure | Providers `Foundry` and `AzureAIInference` |
+| `AddEFBedrockProvider()` | EF.AI.Bedrock | Provider `Bedrock` |
+| `AddEFGoogleProvider()` | EF.AI.Google | Provider `Google` (Vertex AI or the Gemini API; its README states the age limit in Google's terms) |
+| `AddEFEmbeddingGenerator()`, `EFEmbeddingGeneratorSettings` | EF.AI (`EF.AI.Embeddings`) | `IEmbeddingGenerator` registration |
 | `EFAIDisabledException`, `IsDisabled()` | EF.AI | Every call on a `Disabled` client throws `EFAIDisabledException`; hosts map it with `Map<EFAIDisabledException>(ExceptionCategory.Unavailable)` (503) |
 
 Test doubles for both interfaces are in EF.AI.Testing (section Testing (EF.Testing, EF.Testing.Architecture, EF.AI.Testing, EF.IntegrationTesting.*) below).
