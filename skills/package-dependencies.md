@@ -160,7 +160,7 @@ Which project references which `<packagePrefix>.*` package, matching the TaskFlo
 | `{App}.Infrastructure.Caching` | EF.Cache | `AddTypedCache` and the shared Redis connection |
 | `{App}.Infrastructure.Storage` | EF.Storage, EF.Storage.Contracts, EF.Table, EF.Audit.AzureTable (Azure lane) | Blob/Table repositories, Azure Table audit sink |
 | `{App}.Infrastructure.Messaging.RabbitMq` | EF.Messaging.RabbitMq | Topology, consumers, outbox transport (NonAzure lane) |
-| `{App}.Infrastructure.AI` | EF.AI | Chat and embedding clients |
+| `{App}.Infrastructure.AI` | EF.AI, plus EF.AI.Azure, EF.AI.Bedrock or EF.AI.Google only when app code registers that EF.AI provider (the `AiServices:Provider` arms need none of them) | Chat and embedding clients |
 | `ServiceDefaults` | EF.AspNetCore, EF.Host, EF.OpenTelemetry | Correlation, host lifecycle, OpenTelemetry, health endpoints |
 | `{App}.Bootstrapper` | EF.Host, EF.AspNetCore, EF.AspNetCore.DataProtection, EF.Data, EF.Common, EF.BackgroundServices; EF.Messaging (Service Bus arm), EF.Storage / EF.Storage.S3 / EF.CosmosDb per store, EF.AI when enabled | Shared host registration |
 | `{App}.Api` | EF.AspNetCore, EF.Auth, EF.Common; EF.RateLimiting.Redis (brings EF.RateLimiting) or EF.RateLimiting; EF.Grpc when gRPC is enabled | HTTP concerns |

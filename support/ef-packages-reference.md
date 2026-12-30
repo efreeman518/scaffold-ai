@@ -196,7 +196,7 @@ Services cache through EF.Cache `ITypedCache` directly ([../skills/caching.md](.
 - **5c:** messaging (EF.Messaging.Contracts, EF.Data.Outbox, EF.Messaging, EF.Messaging.RabbitMq, EF.Messaging.Functions), scheduling (EF.Data.Scheduling), storage (EF.Storage, EF.Storage.S3, EF.Table, EF.CosmosDb), durable audit (EF.Audit.*), and UI client (EF.UI.Client, EF.UI.Refit, EF.Http.Resilience) packages when enabled
 - **4 (test infrastructure):** EF.Testing, EF.IntegrationTesting plus the provider packages (`Test.Support` WAF adapter and database fixture), EF.IntegrationTesting.Aspire for `Test.Aspire`
 - **5d:** EF.Testing.Architecture for `Test.Architecture`; `LoadRunner` from EF.Testing for `Test.Load`
-- **5e:** EF.Auth and optional EF.MSGraph; EF.AI and EF.AI.Testing (when AI in scope)
+- **5e:** EF.Auth and optional EF.MSGraph; EF.AI and EF.AI.Testing (when AI in scope), plus EF.AI.Azure, EF.AI.Bedrock or EF.AI.Google for an EF.AI connection to that vendor's own SDK
 
 Extend `Directory.Packages.props` with the sub-phase's packages at the START of that sub-phase - the 5a base set alone does not build 5b concerns (`AddEfProblemDetails`, `ValidationFilter`, and `UseCorrelationId` need EF.AspNetCore, `CacheSettings` needs EF.Cache). EF.Data references EF.BackgroundServices and EF.Audit.Contracts, so `AuditInterceptor`'s `IInternalMessageBus` dependency resolves from the 5a set; the host still registers the bus and its background task queue before the interceptor runs.
 

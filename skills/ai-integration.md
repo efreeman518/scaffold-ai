@@ -17,7 +17,7 @@ Selection tokens and status wire values are intentionally distinct but have one 
 
 Unknown or cross-lane selection fails before graph construction. A selected live provider missing required settings or failing startup also fails; it never degrades to `none` or `stub`.
 
-The provider set is closed - Azure, OpenAI-compatible, or none. There is no on-device model arm: a machine with no cloud provider runs `None` (optionally with the Development dev-stub described below), never a native local runtime.
+The provider set is closed - Azure, OpenAI-compatible, or none. There is no on-device model arm: a machine with no cloud provider runs `None` (optionally with the Development dev-stub described below), never a native local runtime. A local server that speaks the OpenAI protocol is an `OpenAICompatible` endpoint; the scaffold neither installs nor starts one.
 
 ## Prerequisites
 
@@ -35,7 +35,7 @@ The AI-specific launch settings layered on top of that preflight:
 
 - **Offline / no provider (default):** `AiServices:Provider=None`. The app boots, registers no-op AI services, and `GET /api/v1/ai/status` reports `provider: none`, `isConfigured: false`.
 - **Real Azure Foundry run:** explicitly select `AiServices:Provider=AzureInference` and supply its required endpoint/deployment configuration in AppHost user secrets or configuration. `aspire publish` preserves that explicit selection; raw endpoint presence never selects the provider.
-- **OpenAI-compatible run:** select `AiServices:Provider=OpenAICompatible` and supply `AiServices:Endpoint`, `AiServices:ChatModel`, and a secret-only `AiServices:ApiKey`.
+- **OpenAI-compatible run:** select `AiServices:Provider=OpenAICompatible` and supply `AiServices:Endpoint`, `AiServices:ChatModel`, and a secret-only `AiServices:ApiKey`. EF.AI sends a key only over https, except to this machine; a keyless server on loopback or plain http (Ollama, vLLM) needs no `ApiKey`.
 
 ## Non-Negotiables
 
@@ -113,7 +113,7 @@ Useful primitives:
 - Add only when enabled:
     - `Azure.Search.Documents` + `Aspire.Hosting.Azure.Search` for search
     - `Azure.AI.OpenAI` only if a component needs the Azure OpenAI client directly (embeddings, a FlowEngine Azure-OpenAI connector)
-    - `Microsoft.Extensions.AI.OpenAI` for `OpenAICompatible`; bind the configured endpoint, secret API key, and model through the OpenAI client and expose it as `IChatClient`. Reference only `Microsoft.Extensions.AI.OpenAI`; `OpenAI` comes in transitively, with no `PackageReference` or `PackageVersion` of its own: a mismatched pair compiles, then the Responses adapter throws `MissingMethodException`; the provider smoke test builds the adapter and streams one reply
+    - `Microsoft.Extensions.AI.OpenAI` for `OpenAICompatible`; `AddEFChatClient` (EF.AI) builds the client from the configured endpoint, API key and model and registers `IChatClient`, so app code never constructs an OpenAI client for it. Reference only `Microsoft.Extensions.AI.OpenAI`; `OpenAI` comes in transitively, with no `PackageReference` or `PackageVersion` of its own: a mismatched pair compiles, then the Responses adapter throws `MissingMethodException`; the provider smoke test builds the adapter and streams one reply
     - `Azure.AI.Projects` + `Microsoft.Agents.AI.Foundry` when consuming a Foundry **project** or **server-hosted/pre-existing agent** from app code (the `AIProjectClient.AsAIAgent(...)` path). If only a prerelease exists, use the latest compatible prerelease under the temporary-exception rule.
     - `Microsoft.Agents.Workflows` for workflow orchestration
 
@@ -234,8 +234,9 @@ else if (selectedProvider == AiProvider.None && !hasChatClient)
     // EF.AI's disabled client: resolves and boots; each call throws EFAIDisabledException (mapped to 503).
     // Consumers check chatClient.IsDisabled() first and answer "not configured". Forced Disabled so an
     // EF:AI:ChatClient section can never turn a None lane live. Generate no no-op chat client class.
+    // EFAIProviders is in EF.AI.Providers.
     services.AddEFChatClient(config.GetSection(EFChatClientSettings.SectionName));
-    services.PostConfigure<EFChatClientSettings>(s => s.Provider = EFChatClientProvider.Disabled);
+    services.PostConfigure<EFChatClientSettings>(s => s.Provider = EFAIProviders.Disabled);
 }
 
 // Live bootstrap branches already registered azure / openai-compatible. Only explicit None reaches here.
@@ -358,7 +359,7 @@ switch (provider)
         builder.Services.AddSingleton(new AiProviderInfo("azure"));
         break;
     case AiProvider.OpenAICompatible:
-        builder.AddOpenAICompatibleChatClient(); // validates Endpoint, secret ApiKey, and ChatModel
+        builder.AddOpenAICompatibleChatClient(); // app helper over AddEFChatClient, below
         builder.Services.AddSingleton(new AiProviderInfo("openai-compatible"));
         break;
     case AiProvider.None:
@@ -368,7 +369,7 @@ switch (provider)
 }
 ```
 
-`AddOpenAICompatibleChatClient` binds `AiServices:Endpoint`, secret-only `AiServices:ApiKey`, and `AiServices:ChatModel` to the installed OpenAI-compatible client, validates all three on startup, and registers `IChatClient`. It may also bind `EmbeddingModel` when embeddings are enabled. Endpoint presence alone never calls this branch.
+`AddOpenAICompatibleChatClient` binds `AiServices:Endpoint`, secret-only `AiServices:ApiKey`, and `AiServices:ChatModel` onto `EFChatClientSettings` with `Provider = EFAIProviders.OpenAICompatible`, calls `AddEFChatClient(section, validateOnStart: true)`, and so registers `IChatClient`. It is an app helper you generate; EF.AI validates at startup: `ApiKey` is required except for a loopback or plain http endpoint, and a key needs https except on this machine. It may also bind `EmbeddingModel` when embeddings are enabled. Endpoint presence alone never calls this branch.
 
 `AddAiServices` then uses `IChatClient` presence only after the closed selection switch completes. A selected live provider without a registered client is a startup error; only explicit `None` may receive the no-op or dev-stub fallbacks. The registration shape is in *DI Registration* above - do not re-derive it here, and in particular do not drop the dev-stub tier from it.
 
