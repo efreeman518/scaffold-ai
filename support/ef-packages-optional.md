@@ -203,14 +203,14 @@ Add when the app exposes or consumes gRPC services.
 
 ### AI (EF.AI, EF.AI.Azure, EF.AI.Bedrock, EF.AI.Google)
 
-Provider-agnostic chat and embeddings over Microsoft.Extensions.AI. Provider selection policy: [../skills/ai-integration.md](../skills/ai-integration.md).
+Provider-agnostic chat and embeddings over Microsoft.Extensions.AI. Provider selection policy: [../skills/ai-integration.md](../skills/ai-integration.md). `AddEFChatClient` registers the client; the `Add...Provider(s)` calls only make their provider names available to it.
 
 | Type | Package | Used For |
 |---|---|---|
 | `AddEFChatClient()`, `AddEFChatClients()`, `EFChatClientSettings`, `EFAIProviders` | EF.AI (`EF.AI.Chat`, `EF.AI.Providers`) | `IChatClient` registration; providers `Disabled`, `OpenAICompatible`, `GitHubModels`, `OpenAI`, `OpenRouter`, `Ollama`, `VLlm`. A vendor that speaks the OpenAI protocol is an `OpenAICompatible` connection, any number side by side |
-| `AddEFAzureProviders()`, `AddEFChatClientFromAspire()`, `EFAzureProviders` | EF.AI.Azure | Providers `Foundry` and `AzureAIInference` |
-| `AddEFBedrockProvider()` | EF.AI.Bedrock | Provider `Bedrock` |
-| `AddEFGoogleProvider()` | EF.AI.Google | Provider `Google` (Vertex AI or the Gemini API; its README states the age limit in Google's terms) |
+| `AddEFAzureProviders()`, `AddEFChatClientFromAspire()`, `EFAzureProviders` | EF.AI.Azure (`EF.AI.Azure`) | Providers `Foundry` and `AzureAIInference` |
+| `AddEFBedrockProvider()` | EF.AI.Bedrock (`EF.AI.Bedrock`) | Provider `Bedrock` |
+| `AddEFGoogleProvider()` | EF.AI.Google (`EF.AI.Google`) | Provider `Google` (Vertex AI or the Gemini API). Google's terms bar both for apps directed at or likely used by people under 18; the package README quotes them |
 | `AddEFEmbeddingGenerator()`, `EFEmbeddingGeneratorSettings` | EF.AI (`EF.AI.Embeddings`) | `IEmbeddingGenerator` registration |
 | `EFAIDisabledException`, `IsDisabled()` | EF.AI | Every call on a `Disabled` client throws `EFAIDisabledException`; hosts map it with `Map<EFAIDisabledException>(ExceptionCategory.Unavailable)` (503) |
 

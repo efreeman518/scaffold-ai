@@ -544,7 +544,7 @@ Before running `dotnet run --project src/Host/Aspire/AppHost`, confirm the subst
 4. **AppHost secrets:** verify the project and launch profiles follow Parameter Resolution and Credential Management above.
 5. **Ports available:** No stale containers holding SQL/Redis ports. Run `docker ps` / `podman ps` to check.
 6. **NuGet restore clean:** `dotnet restore` on the AppHost project succeeds (catches `packageSourceMapping` issues before launch).
-7. **AI provider (only when `includeAiServices: true`):** the default `AiServices:Provider=None` needs nothing installed - the app boots with the EF.AI disabled `IChatClient`. A live run needs the selected provider's configuration present before launch (Azure endpoint/deployment, or OpenAI-compatible endpoint/model/secret key); see [ai-integration.md](ai-integration.md) -> *Local Run Preflight*. There is no on-device model runtime to install.
+7. **AI provider (only when `includeAiServices: true`):** the default `AiServices:Provider=None` needs nothing installed - the app boots with the EF.AI disabled `IChatClient`. A live run needs the selected provider's configuration present before launch (Azure endpoint/deployment, or OpenAI-compatible endpoint/model, plus the secret key unless the endpoint is loopback or plain http); see [ai-integration.md](ai-integration.md) -> *Local Run Preflight*. There is no on-device model runtime to install.
 8. **Functions Core Tools (only if running Azure Functions locally):**
    ```powershell
    winget install --id Microsoft.Azure.FunctionsCoreTools --exact

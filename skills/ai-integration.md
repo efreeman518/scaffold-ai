@@ -17,7 +17,7 @@ Selection tokens and status wire values are intentionally distinct but have one 
 
 Unknown or cross-lane selection fails before graph construction. A selected live provider missing required settings or failing startup also fails; it never degrades to `none` or `stub`.
 
-The provider set is closed - Azure, OpenAI-compatible, or none. There is no on-device model arm: a machine with no cloud provider runs `None` (optionally with the Development dev-stub described below), never a native local runtime.
+The provider set is closed - Azure, OpenAI-compatible, or none. There is no on-device model arm: a machine with no cloud provider runs `None` (optionally with the Development dev-stub described below), never a native local runtime. A local server that speaks the OpenAI protocol is an `OpenAICompatible` endpoint; the scaffold neither installs nor starts one.
 
 ## Prerequisites
 
@@ -113,7 +113,7 @@ Useful primitives:
 - Add only when enabled:
     - `Azure.Search.Documents` + `Aspire.Hosting.Azure.Search` for search
     - `Azure.AI.OpenAI` only if a component needs the Azure OpenAI client directly (embeddings, a FlowEngine Azure-OpenAI connector)
-    - `Microsoft.Extensions.AI.OpenAI` for `OpenAICompatible`; bind the configured endpoint, secret API key, and model through the OpenAI client and expose it as `IChatClient`. Reference only `Microsoft.Extensions.AI.OpenAI`; `OpenAI` comes in transitively, with no `PackageReference` or `PackageVersion` of its own: a mismatched pair compiles, then the Responses adapter throws `MissingMethodException`; the provider smoke test builds the adapter and streams one reply
+    - `Microsoft.Extensions.AI.OpenAI` for `OpenAICompatible`; `AddEFChatClient` (EF.AI) builds the client from the configured endpoint, API key and model and registers `IChatClient`, so app code never constructs an OpenAI client for it. Reference only `Microsoft.Extensions.AI.OpenAI`; `OpenAI` comes in transitively, with no `PackageReference` or `PackageVersion` of its own: a mismatched pair compiles, then the Responses adapter throws `MissingMethodException`; the provider smoke test builds the adapter and streams one reply
     - `Azure.AI.Projects` + `Microsoft.Agents.AI.Foundry` when consuming a Foundry **project** or **server-hosted/pre-existing agent** from app code (the `AIProjectClient.AsAIAgent(...)` path). If only a prerelease exists, use the latest compatible prerelease under the temporary-exception rule.
     - `Microsoft.Agents.Workflows` for workflow orchestration
 
@@ -359,7 +359,7 @@ switch (provider)
         builder.Services.AddSingleton(new AiProviderInfo("azure"));
         break;
     case AiProvider.OpenAICompatible:
-        builder.AddOpenAICompatibleChatClient(); // validates Endpoint, secret ApiKey, and ChatModel
+        builder.AddOpenAICompatibleChatClient(); // app helper over AddEFChatClient, below
         builder.Services.AddSingleton(new AiProviderInfo("openai-compatible"));
         break;
     case AiProvider.None:
@@ -369,7 +369,7 @@ switch (provider)
 }
 ```
 
-`AddOpenAICompatibleChatClient` binds `AiServices:Endpoint`, secret-only `AiServices:ApiKey`, and `AiServices:ChatModel` to the installed OpenAI-compatible client, validates them on startup (`ApiKey` is required except for a loopback or plain http endpoint, and a key needs https except on this machine), and registers `IChatClient`. It may also bind `EmbeddingModel` when embeddings are enabled. Endpoint presence alone never calls this branch.
+`AddOpenAICompatibleChatClient` binds `AiServices:Endpoint`, secret-only `AiServices:ApiKey`, and `AiServices:ChatModel` onto `EFChatClientSettings` with `Provider = EFAIProviders.OpenAICompatible`, calls `AddEFChatClient(section, validateOnStart: true)`, and so registers `IChatClient`. It is an app helper you generate; EF.AI validates at startup: `ApiKey` is required except for a loopback or plain http endpoint, and a key needs https except on this machine. It may also bind `EmbeddingModel` when embeddings are enabled. Endpoint presence alone never calls this branch.
 
 `AddAiServices` then uses `IChatClient` presence only after the closed selection switch completes. A selected live provider without a registered client is a startup error; only explicit `None` may receive the no-op or dev-stub fallbacks. The registration shape is in *DI Registration* above - do not re-derive it here, and in particular do not drop the dev-stub tier from it.
 
