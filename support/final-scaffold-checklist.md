@@ -146,7 +146,7 @@ Get-ChildItem src, tests -Recurse -Filter *.cs |
 - [ ] **One public type per file** across all generated `.cs` files in `src/` and `tests/` (including `src/Packages/<packagePrefix>.*`). File name matches the type. Lumped files (multiple top-level public/internal types) are a failure unless they fall under the exception list in [../skills/solution-structure.md](../skills/solution-structure.md) section Non-Negotiables. Mechanical check: section Mechanical Scans, Scan 3 - it lists candidates; match each to an exception or split it.
 - [ ] Deployment-only dependencies are recorded as non-blocking residuals.
 - [ ] Code map is tracked, its guard is discovered and passes, and the fast CI tier runs it on code-map changes (when CI exists) per [context-tooling.md](context-tooling.md).
-- [ ] **Harness entrypoints are finalized for steady state** (see section Finalize Harness Entrypoints below). `AGENTS.md` carries an app-specific summary **outside** the `<!-- ai-scaffold: start --> ... <!-- ai-scaffold: end -->` markers; `CLAUDE.md` stays an `@AGENTS.md` import stub and `.github/copilot-instructions.md` stays a thin stub pointing at `AGENTS.md`. The `AGENTS.md` marked block keeps only the durable vertical-slice + demoted scaffold/adopt pointers and the Finding code section.
+- [ ] **Harness entrypoints are finalized for steady state** (see section Finalize Harness Entrypoints below). `AGENTS.md` carries an app-specific summary **outside** the `<!-- ai-scaffold: start --> ... <!-- ai-scaffold: end -->` markers; `CLAUDE.md` stays an `@AGENTS.md` import stub and `.github/copilot-instructions.md` stays a thin stub pointing at `AGENTS.md`. The `AGENTS.md` marked block keeps only the durable vertical-slice + demoted scaffold/adopt pointers, the agent scratch rule and the Finding code section.
 - [ ] **Project root is clean.** Only the following files/dirs are expected at the project root after scaffold completion:
   - **Markdown:** `README.md`, `AGENTS.md`, `CLAUDE.md`, `HANDOFF.md`
   - **.NET config:** `global.json`, `nuget.config`, `dotnet-tools.json`, `Directory.Packages.props`, `Directory.Build.props`, `*.slnx`
@@ -184,8 +184,8 @@ pointer, not a copy:
 
 Do not edit inside the markers - that block is installer-managed and is overwritten
 on re-install. It already carries the durable vertical-slice pointer, the single
-demoted full-scaffold/adopt pointer (`load .instructions/START-AI.md`), and a
-conditional Finding code section.
+demoted full-scaffold/adopt pointer (`load .instructions/START-AI.md`),
+the agent scratch rule and a conditional Finding code section.
 Content outside the markers is preserved across re-installs, so the app summary is
 safe there.
 
