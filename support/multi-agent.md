@@ -2,7 +2,7 @@
 
 Opt-in, harness-gated guidance for running parts of a phase across multiple agents. It changes **how** a single phase executes; it never changes the phase sequence or the human review gates.
 
-> **Harness-gated, never required.** Spawning subagents and isolating their writes in git worktrees depends on the harness: Claude Code (`.claude/agents/`), GitHub Copilot agent surfaces (custom agents under `.github/agents/` run as subagents), and Codex CLI (multi-agent mode) can; generic assistants and older clients usually cannot. If yours cannot, ignore this file and run every phase sequentially - the workflow is designed to work that way first.
+> **Harness-gated, never required.** Spawning subagents and isolating their writes in git worktrees depends on the harness: Claude Code (`.claude/agents/`), GitHub Copilot agent surfaces (custom agents under `.github/agents/` run as subagents), and Codex CLI (multi-agent mode) can; generic assistants and older clients usually cannot. If yours cannot, ignore this file, except section Agent Scratch, which applies to every session, and run every phase sequentially - the workflow is designed to work that way first.
 
 ## Who owns the mechanics
 
@@ -104,6 +104,7 @@ All agent and subagent scratch lives under the repo-root `.tmp/`, which the app 
 | Worker worktree | `.tmp/worktrees/<slug>-<suffix>` on its own branch from the orchestrator's branch HEAD, which holds the frozen shared core: `git worktree add .tmp/worktrees/<slug>-<suffix> -b <type>/<slug>-<suffix> HEAD`, where `<suffix>` is 6 random hex characters so concurrent sessions never collide |
 | `orchestrated-dev` run state (slice handoffs, review inputs and reports) | `.tmp/orchestrated-refactor/<run-id>/`, removed by that run after the phase gate (a vertical-slice batch: after its gate rerun is reported), once its worktrees are removed, so the developer can read its review reports at the gate; `clean-tmp.py` does not touch it, so an abandoned run's folder is removed by hand after its worktrees are gone |
 | Worker logs, prompts, handoff notes, reports outside a run | `.tmp/sessions/<session-id>/` - outside every worktree, so they never enter a diff |
+| Reports of a tool without an owning project | `.tmp/<tool>/` |
 | Test results | `tests/TestResults/<project>/` (`<suite>/` for subset scripts), not `.tmp/` - see [../skills/testing-quality.md](../skills/testing-quality.md) |
 | Other tool output with an owning project (`StrykerOutput/`, benchmark artifacts) | Under that project, not `.tmp/` |
 

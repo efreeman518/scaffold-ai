@@ -1,6 +1,6 @@
 ## AI Harness Entry
 
-`AGENTS.md` is the single source of agent instructions; `CLAUDE.md` imports it.
+`AGENTS.md` is the single source of the harness entry rules below; `CLAUDE.md` imports it.
 Do not start the scaffold workflow for ordinary coding, review, docs or maintenance.
 
 ### Scaffold workflows
@@ -13,8 +13,8 @@ Do not start the scaffold workflow for ordinary coding, review, docs or maintena
 
 ### Agent scratch
 
-Agent worktrees, logs and reports live under the gitignored repo-root `.tmp/`. After the merge is verified, remove only the entries your session created. Layout and cleanup commands: `.instructions/support/multi-agent.md` section Agent Scratch.
+Agent worktrees, logs and reports live under the gitignored repo-root `.tmp/`. After the merge is verified, remove only the worktrees your session created. Layout and cleanup commands: `.instructions/support/multi-agent.md` section Agent Scratch.
 
 ### Finding code
 
-When `docs/code-map/README.md` exists, open it before searching for how code works or where a change belongs, then read only the one relevant topic file. Name that file in briefs for delegated searches and slices, and update it in the same PR when a change makes it wrong. When map and code disagree, the code is right.
+When `docs/code-map/README.md` exists, open it before searching for how code works or where a change belongs, then read only the one relevant topic file. Skip the map when you already know the file. Name that file in briefs for delegated searches and slices, and update it in the same PR when a change makes it wrong. When map and code disagree, the code is right. Format: `.instructions/support/context-tooling.md`.
